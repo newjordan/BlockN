@@ -34,7 +34,7 @@ VARIANTS = ("single-layer", "double-layer")
 KINDS = {
     "floor_core": "core", "kerb": "foundation", "floor": "slab", "footing": "foundation",
     "hub": "bracket", "strut": "beam", "web_strut": "beam", "leg": "column",
-    "glass_panel": "glazing", "skin_panel": "cladding",
+    "glass_panel": "glazing", "skin_panel": "cladding", "glazing_bar": "beam", "splice": "bracket",
     "portal_post": "column", "portal_beam": "beam", "canopy": "roof",
 }
 REQUIRED = {"floor_core", "kerb", "floor", "footing", "hub", "strut", "leg"}
@@ -53,6 +53,9 @@ DEFAULT_SUBSTANCE = "wrought-iron"
 SUBSTANCES = {"floor_core": "earth-fill", "kerb": "limestone", "floor": "cast-concrete", "footing": "cast-concrete",
               "glass_panel": "window-glass", "skin_panel": "lead-sheet", "canopy": "lead-sheet"}
 PLINTH, DECK, PAD = .5, .2, .25
+# The largest pane and the largest sheet a panel is cut into: (course across the triangle, length along it).
+PANE, SHEET = (2.0, 2.2), (1.15, 2.2)
+LEG, BAR = 9.0, 12.0            # the longest leg section and lattice bar; a longer member is spliced
 TOL = 1e-4
 
 
@@ -99,7 +102,7 @@ def lattice(frequency):
 class Dome(Poem):
     PALETTE = {"floor_core": (132, 112, 92, 255), "kerb": (196, 190, 176, 255), "floor": (176, 176, 172, 255),
                "footing": (150, 150, 148, 255), "hub": (58, 62, 68, 255), "strut": (92, 98, 106, 255),
-               "web_strut": (120, 126, 134, 255), "leg": (70, 74, 82, 255),
+               "web_strut": (120, 126, 134, 255), "leg": (70, 74, 82, 255), "glazing_bar": (104, 110, 118, 255), "splice": (58, 62, 68, 255),
                "glass_panel": (150, 200, 214, 120), "skin_panel": (206, 208, 204, 255),
                "portal_post": (70, 74, 82, 255), "portal_beam": (70, 74, 82, 255), "canopy": (206, 208, 204, 255)}
 
@@ -146,15 +149,15 @@ class Dome(Poem):
             for i, point in points[layer].items():
                 self.node(point, layer=layer, node=i)
             for a, b in edges:
-                self.strut("strut", points[layer][a], points[layer][b], self.gauge, layer=layer,
-                           frequency=self.frequency)
+                self.bar("strut", points[layer][a], points[layer][b], self.gauge, layer=layer,
+                         frequency=self.frequency)
             for i in base:
                 self.stand(points[layer][i], layer)
         if double:
             for i in sorted(keep):
-                self.strut("web_strut", points["outer"][i], points["inner"][i], self.gauge * .8, web="radial")
+                self.bar("web_strut", points["outer"][i], points["inner"][i], self.gauge * .8, web="radial")
             for a, b in edges:
-                self.strut("web_strut", points["outer"][a], points["inner"][b], self.gauge * .8, web="diagonal")
+                self.bar("web_strut", points["outer"][a], points["inner"][b], self.gauge * .8, web="diagonal")
         skin = points[layers[-1][0]]
         panels = self.skin(skin, faces, door, chord)
         if self.line("entry") == "portal":
@@ -190,6 +193,20 @@ class Dome(Poem):
         self.mesh(role, hull([tuple(end + offset) for end in (a, b) for offset in ring]),
                   construction="pinned strut", **params)
 
+    def collar(self, point, **params):
+        g = self.gauge * 1.9
+        self.mesh("splice", hull([tuple(point + np.eye(3)[axis] * sign * g) for axis in range(3) for sign in (-1, 1)]),
+                  construction="bolted collar", **params)
+
+    def bar(self, role, a, b, gauge, **params):
+        """One lattice strut. A strut longer than a bar of stock is lengths joined at a collar."""
+        lengths = max(1, math.ceil(float(np.linalg.norm(b - a)) / BAR - 1e-9))
+        for k in range(lengths):
+            start, end = (a + (b - a) * t / lengths for t in (k, k + 1))
+            self.strut(role, start, end, gauge, length=k, **params)
+            if k:
+                self.collar(start, **{key: value for key, value in params.items() if key == "layer"})
+
     def stand(self, point, layer):
         """Carry one base hub to the ground: one plumb leg, or two raking ones, each on its own pad."""
         x, y, z = (float(v) for v in point)
@@ -202,7 +219,13 @@ class Dome(Poem):
         for fx, fz in feet:
             self.member("footing", fx - .3, fx + .3, PLINTH, PLINTH + PAD, fz - .3, fz + .3,
                         construction="cast concrete", layer=layer)
-            self.strut("leg", (x, y, z), (fx, PLINTH + PAD, fz), self.gauge * 1.25, layer=layer)
+            top, foot = np.array((x, y, z)), np.array((fx, PLINTH + PAD, fz))
+            lengths = max(1, math.ceil(float(np.linalg.norm(top - foot)) / LEG - 1e-9))
+            for k in range(lengths):                # a tall leg is made of lengths joined at a collar
+                upper, lower = (top + (foot - top) * t / lengths for t in (k, k + 1))
+                self.strut("leg", upper, lower, self.gauge * 1.25, layer=layer, length=k)
+                if k:
+                    self.collar(upper, layer=layer)
 
     def skin(self, points, faces, door, chord):
         """Triangular panels set just inside the lattice; none where the door is."""
@@ -220,10 +243,46 @@ class Dome(Poem):
                 normal = -normal                                 # inward
             inset = middle + (corners - middle) * .9 + normal * (self.gauge + .03)
             role = "skin_panel" if style == "alternating" and upright else "glass_panel"
-            self.mesh(role, hull([tuple(p + normal * t) for p in inset for t in (0., .05)]),
-                      construction="framed panel")
+            self.panel(role, inset, normal, SHEET if role == "skin_panel" else PANE, face=count)
             count += 1
         return count
+
+    def panel(self, role, corners, normal, unit, **params):
+        """One triangle of the skin, made of panes or sheets no larger than ``unit``.
+
+        The triangle is cut into courses parallel to its first edge and each
+        course into pieces. A glazing bar runs under every joint, from one
+        strut of the triangle to another, so every piece is held on all sides.
+        """
+        a, b, c = corners
+        across, along = unit
+        height = float(np.linalg.norm(np.cross(b - a, c - a)) / np.linalg.norm(b - a))
+        courses = max(1, math.ceil(height / across - 1e-9))
+        bar, deep = .5 * self.gauge, self.gauge + .03
+        host = self.host(role)
+
+        def rail(p, q, **extra):
+            run = (q - p) / np.linalg.norm(q - p)
+            side = np.cross(run, normal) * bar / 2
+            self.mesh("glazing_bar", hull([tuple(end + sign * side - normal * t)
+                                           for end in (p, q) for sign in (-1, 1) for t in (0., deep)]),
+                      construction="glazing bar", carries=role, **extra, **params)
+
+        for k in range(courses):
+            t0, t1 = k / courses, (k + 1) / courses
+            left = (a + (c - a) * t0, a + (c - a) * t1)
+            right = (b + (c - b) * t0, b + (c - b) * t1)
+            if k:
+                rail(left[0], right[0], joint="course", course=k)
+            pieces = max(1, math.ceil(float(np.linalg.norm(right[0] - left[0])) / along - 1e-9))
+            for j in range(pieces):
+                u0, u1 = j / pieces, (j + 1) / pieces
+                quad = [left[0] + (right[0] - left[0]) * u0, left[0] + (right[0] - left[0]) * u1,
+                        left[1] + (right[1] - left[1]) * u1, left[1] + (right[1] - left[1]) * u0]
+                if j:
+                    rail(quad[0], quad[3], joint="piece", course=k, piece=j)
+                self.mesh(role, hull([tuple(q + normal * t) for q in quad for t in (0., .05)]),
+                          construction="framed panel", host_id=host, course=k, piece=j, **params)
 
     def portal(self, reach):
         """A framed porch standing in the lifted skirt, on the entrance axis."""
@@ -235,7 +294,8 @@ class Dome(Poem):
             self.member("portal_beam", x - .12, x + .12, head, head + .22, z0, z1, run="side")
         for z in (z0 + .12, z1 - .12):
             self.member("portal_beam", -half + .12, half - .12, head, head + .22, z - .12, z + .12, run="cross")
-        self.member("canopy", -half - .3, half + .3, head + .22, head + .3, z0, z1)
+        for x0, x1 in ((-half - .3, 0.), (0., half + .3)):           # two sheets lapped on the centre line
+            self.member("canopy", x0, x1, head + .22, head + .3, z0, z1)
 
 
 Dome.module = sys.modules[__name__]
@@ -329,6 +389,8 @@ def rule_checks(document, form):
     floor_top = max((p.position[1] + p.dimensions[1] / 2 for p in floors), default=None)
     grounded = bool(floors) and min((p.position[1] - p.dimensions[1] / 2 for p in placements), default=1.) <= TOL \
         and any(p.role == "floor_core" and p.position[1] - p.dimensions[1] / 2 <= TOL for p in placements)
+    # A long member is several lengths end to end, spliced between hubs: it is measured as one.
+    runs = []
     for p in placements:
         if p.role not in ("strut", "web_strut", "leg"):
             continue
@@ -336,6 +398,23 @@ def rule_checks(document, form):
         if ends is None:
             stray.append(p.id)
             continue
+        runs.append([p, list(ends)])
+    while True:
+        loose = [(i, side) for i, (p, ends) in enumerate(runs) for side in (0, 1) if hub_at(ends[side]) is None]
+        pair = None
+        if len(loose) > 1:
+            where = np.array([runs[i][1][side] for i, side in loose])
+            gaps = np.linalg.norm(where[:, None] - where[None], axis=2)
+            for m, n in zip(*np.nonzero(np.triu(gaps < 2e-3, 1))):
+                if loose[m][0] != loose[n][0] and runs[loose[m][0]][0].role == runs[loose[n][0]][0].role:
+                    pair = loose[m], loose[n]
+                    break
+        if pair is None:
+            break
+        (i, a), (j, b) = pair
+        runs[i] = [runs[i][0], [runs[i][1][1 - a], runs[j][1][1 - b]]]
+        del runs[j]
+    for p, ends in runs:
         found = [hub_at(end) for end in ends]
         if p.role == "strut":
             lengths[p.parameters.get("layer", "outer"), p.parameters.get("frequency")].append(

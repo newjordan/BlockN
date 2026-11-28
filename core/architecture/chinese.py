@@ -94,7 +94,16 @@ SUBSTANCES = {
 DEFAULT_SUBSTANCE = "softwood"
 # The eave turns in plan and lifts in elevation only near the corner itself.
 PLAN_TURN, LIFT_TURN = 2.6, 3.0
-PAVING = {"concept": 3.0, "standard": 1.6, "presentation": 1.2}
+# Parts that are one piece by nature, and why (read by the buildable-members check).
+MASSIVE = {
+    "column": "each column is a single trunk; the great halls were raised on whole nanmu logs over a metre through",
+    "inner_column": "each hypostyle column is a single trunk, the tallest timbers in the hall",
+}
+TILE_RUN = 2.4        # the longest run of tiles drawn as one piece, up the slope
+LOG = 12.0            # the longest log a beam is cut from before it is scarfed
+BAULK = .66           # the largest squared baulk a built-up beam is made of
+RIDGE_RUN = 2.4       # and the longest piece of a ridge
+PAVING = {"concept": 2.4, "standard": 1.6, "presentation": 1.2}
 
 
 def bar(a, b, width, height):
@@ -130,6 +139,30 @@ def interpolate(marks, u):
         if u <= u1 + 1e-12:
             return y0 if u1 - u0 < 1e-12 else y0 + (y1 - y0) * (u - u0) / (u1 - u0)
     return marks[-1][1]
+
+
+def cut(polygon, low, high):
+    """The part of a convex (x, y) polygon that lies between two values of x."""
+    for bound, keep in ((low, 1.0), (high, -1.0)):
+        out = []
+        for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+            da, db = keep * (a[0] - bound), keep * (b[0] - bound)
+            if da >= -1e-9:
+                out.append(a)
+            if (da > 1e-9 and db < -1e-9) or (da < -1e-9 and db > 1e-9):
+                t = da / (da - db)
+                out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        polygon = out
+    return polygon
+
+
+# The owl-tail's hooked silhouette as three convex parts, in shares of its width and height.
+CHIWEN = {
+    "jaw": [(-.5, 0), (1.25, 0), (1.25, .2), (.55, .26), (-.48, .28)],
+    "body": [(-.48, .28), (.55, .26), (.28, .6), (-.52, .66)],
+    "tail": [(-.52, .66), (.28, .6), (.8, .86), (.5, 1), (-.2, 1)],
+}
+CHIWEN_SECTION = 1.3
 
 
 def split(a, b, length):
@@ -635,7 +668,16 @@ class Hall(Composer):
                           min(p.width(0, u), p.gable[2]) if p.gable else p.width(0, u)))
         for x in xs:
             for a, b in zip(stops[::2], stops[1::2]):
-                self.member("cross_beam", x - .4 * dc, x + .4 * dc, bottom, bottom + 1.25 * dc, a, b, storey=tag)
+                # No tree gives a beam this deep: a great beam is built up of baulks, banded together.
+                layers, plies = (max(1, math.ceil(size / BAULK - 1e-9)) for size in (1.25 * dc, .8 * dc))
+                runs = max(1, math.ceil((b - a) / LOG - 1e-9))         # and no log spans the deepest halls unscarfed
+                for layer in range(layers):
+                    for ply in range(plies):
+                        for run in range(runs):
+                            self.member("cross_beam", x - .4 * dc + .8 * dc * ply / plies, x - .4 * dc + .8 * dc * (ply + 1) / plies,
+                                        bottom + 1.25 * dc * layer / layers, bottom + 1.25 * dc * (layer + 1) / layers,
+                                        a + (b - a) * run / runs, a + (b - a) * (run + 1) / runs, storey=tag,
+                                        baulk=layer * plies + ply, run=run, construction="built-up beam")
             if beams_only:
                 continue
             # A post stands only where this purlin line is really the roof above it: inside the hip.
@@ -656,7 +698,13 @@ class Hall(Composer):
         rings = [(u, k) for u, k in p.rings if u < u_end - 1e-9] + [(u_end, p.step(u_end))]
         columns = max(2, math.ceil(2 * (p.ex if side == "long" else p.ez) / self.tile_pitch))
         cover = .45 * self.tile_t                     # convex cover tiles stand above the pan tiles between them
-        for course, ((u0, _), (u1, step)) in enumerate(zip(rings, rings[1:])):
+        # A purlin step is laid in as many courses as keep one run of tiles within a piece that is carried up whole.
+        laid = [rings[0]]
+        for (u0, _), (u1, step) in zip(rings, rings[1:]):
+            run = max(float(np.linalg.norm(point(s, u1) - point(s, u0))) for s in (-1, -.5, 0))     # longest at the corner
+            courses = max(1, math.ceil(run / TILE_RUN))
+            laid += [(u0 + (u1 - u0) * k / courses, step) for k in range(1, courses + 1)]
+        for course, ((u0, _), (u1, step)) in enumerate(zip(laid, laid[1:])):
             steep = p.rise * (interpolate(p.marks, u1) - interpolate(p.marks, u0)) / ((u1 - u0) * p.ez)
             for column in range(columns):
                 s0, s1 = -1 + 2 * column / columns, -1 + 2 * (column + 1) / columns
@@ -702,7 +750,8 @@ class Hall(Composer):
         rw, rh = self.ridge_width, self.ridge_height
         line = [p.front(-1, u) - (0, .06, 0) for u in [0.0] + [u for u, _ in p.rings if 0 < u < u_end - 1e-9] + [u_end]]
         for k, (a, b) in enumerate(zip(line, line[1:])):
-            self.mesh("hip_ridge", bar(a, b, rw, rh), segment=k, eave=tag)
+            for piece, (start, end) in enumerate(split(a, b, RIDGE_RUN)):
+                self.mesh("hip_ridge", bar(start, end, rw, rh), segment=k, piece=piece, eave=tag)
         # An odd line of beasts sits down the lower hip, led by the immortal on his phoenix at the tip.
         lengths, walked = [float(np.linalg.norm(b - a)) for a, b in zip(line, line[1:])], 0.0
         total = sum(lengths)
@@ -746,7 +795,8 @@ class Hall(Composer):
                 self.mesh("bargeboard", hull([q + (sx * .05, dy, 0) for q in (a, b) for sx in (-1, 1) for dy in (-tt, -tt - .55)]),
                           side=sign, eave=tag, construction="bofengban bargeboard")
             for k, (a, b) in enumerate(zip(edge, edge[1:])):
-                self.mesh("hip_ridge", bar(a - (0, .06, 0), b - (0, .06, 0), rw, rh), segment=k, side=sign, upper=True, eave=tag)
+                for piece, (start, end) in enumerate(split(a - (0, .06, 0), b - (0, .06, 0), RIDGE_RUN)):
+                    self.mesh("hip_ridge", bar(start, end, rw, rh), segment=k, piece=piece, side=sign, upper=True, eave=tag)
 
     def ridge(self, p, tag):
         """The main ridge, and the owl-tails that bite its two ends."""
@@ -758,10 +808,19 @@ class Hall(Composer):
             self.member("main_ridge", x0, x0 + 2 * half / pieces, yr - .08, yr + rh, -rw / 2, rw / 2, piece=k, eave=tag)
         start = len(self.placements)
         w, h = clamp(.9 * self.chiwen, .5, 3.0), self.chiwen
-        # A hooked silhouette: the mouth grips the ridge end and the tail curls back over it.
-        outline = [(-.5, 0), (1.25, 0), (1.25, .2), (.55, .26), (.28, .6), (.8, .86), (.5, 1), (-.2, 1), (-.52, .66), (-.48, .28)]
-        polygon = [(-half + a * w, yr - .05 + b * h) for a, b in outline]
-        self.mesh("chiwen", oriented_profile(polygon, rw + .16, "x", 0.0, 0.0), eave=tag, construction="glazed owl-tail")
+        # A hooked silhouette: the mouth grips the ridge end and the tail curls back over it. An owl-tail
+        # is too large to fire whole: it is fired in sections (thirteen, on the largest halls) and
+        # assembled on the ridge. Here the jaw, the body and the curled tail are each cut into sections.
+        thick = rw + .16
+        for part, outline in CHIWEN.items():
+            xs = [-half + a * w for a, _ in outline]
+            count = max(1, math.ceil((max(xs) - min(xs)) / CHIWEN_SECTION))
+            for k in range(count):
+                x0, x1 = (min(xs) + (max(xs) - min(xs)) * j / count for j in (k, k + 1))
+                section = cut([(-half + a * w, yr - .05 + b * h) for a, b in outline], x0, x1)
+                if len(section) >= 3:
+                    self.mesh("chiwen", hull([(x, y, z) for x, y in section for z in (-thick / 2, thick / 2)]),
+                              eave=tag, part=part, section=k, construction="glazed owl-tail, fired in sections")
         self.mirror(self.clone(start))
 
     def roof(self, p, yt, tag, lines=None):
@@ -910,7 +969,8 @@ def rule_checks(document, form):
     # An owl-tail bites each end of the ridge, each with its twin.
     tails = by_role.get("chiwen", [])
     lorn = unmirrored(tails, {"chiwen"}) if tails else []
-    ok = len(tails) == 2 and not lorn
+    ends = {p.position[0] > 0 for p in tails}                # an owl-tail is assembled from fired sections
+    ok = ends == {True, False} and not lorn
     checks.append(("owl_tail_each_end", ok, "An owl-tail bites each end of the ridge.",
                    "The ridge has lost an owl-tail, or its twin is missing.", [p.id for p in tails] if not ok else []))
 

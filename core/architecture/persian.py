@@ -202,6 +202,32 @@ def _arch_ring(half: float, rise: float, thickness: float, segments: int = 16) -
     return np.asarray(pts, dtype=float)
 
 
+VOUSSOIR_REACH = 2.2   # longest run of the arch curve cut as one voussoir
+
+
+def _arch_voussoirs(half: float, rise: float, thickness: float, segments: int = 16):
+    """The arch ring cut into voussoirs: (polygon, springer) from one springing over the crown to the other.
+
+    A ring is never one stone. Each half of the curve is cut by radial joints
+    into voussoirs no longer than ``VOUSSOIR_REACH``; the two crown stones
+    meet at the point of the arch. A springer is a voussoir that starts on
+    the springing line.
+    """
+    inner = four_centred_arc(half - thickness, rise - thickness, segments)
+    outer = four_centred_arc(half, rise, segments)
+    length = float(np.sum(np.linalg.norm(np.diff(outer, axis=0), axis=1)))
+    last = len(outer) - 1
+    count = min(last, max(1, int(math.ceil(length / VOUSSOIR_REACH - 1e-9))))
+    cuts = [round(last * k / count) for k in range(count + 1)]
+    right = []
+    for a, b in zip(cuts, cuts[1:]):
+        polygon = [tuple(q) for q in outer[a:b + 1]] + [tuple(q) for q in inner[a:b + 1][::-1]]
+        right.append((np.asarray(polygon, dtype=float), a == 0))
+    left = [(np.asarray([(-x, y) for x, y in polygon[::-1]], dtype=float), springer)
+            for polygon, springer in right[::-1]]
+    return right + left
+
+
 def _y_rotation(angle):
     c, s = math.cos(angle), math.sin(angle)
     return np.array([[c, 0.0, s, 0.0], [0.0, 1.0, 0.0, 0.0],
@@ -306,43 +332,51 @@ class PersianBuilder:
         Each ring is one stone course following the arch curve through the
         wall, so the ring's bedding face is the curve itself.
         """
-        ring = _arch_ring(span / 2.0, rise, thickness)
+        stones = _arch_voussoirs(span / 2.0, rise, thickness)
         rings = max(3, int(math.ceil(depth / ARCH_RING_MAX)))
         chunk = depth / rings
         bay_id = bay or f"{role}.{self.counts[role]:04d}"
-        body = {"construction": "arch course", "unit": "arch_ring", "arch": "four-centred",
+        body = {"unit": "voussoir", "arch": "four-centred",
                 "span": round(span, 6), "rise": round(rise, 6), "spring_y": round(spring_y, 6),
                 "ratio": round(rise / span, 4), "thickness": round(thickness, 6),
                 "bay_id": bay_id, **payload}
         for i in range(rings):
             offset = -depth / 2.0 + (i + 0.5) * chunk
-            piece = dict(body, ring=i, rings=rings)
-            if along == "x":
-                self.mesh(role, ring, chunk, x, spring_y, z + offset, material,
-                          along="x", **piece)
-            else:
-                self.mesh(role, ring, chunk, x + offset, spring_y, z, material,
-                          along="z", **piece)
+            ring_id = f"{bay_id}.ring{i}"
+            for k, (stone, springer) in enumerate(stones):
+                # The springers are the arch course that bears on the piers; the rest ride on them.
+                piece = dict(body, ring=i, rings=rings, ring_id=ring_id, voussoir=k,
+                             construction="arch course" if springer else "arch voussoir")
+                if along == "x":
+                    self.mesh(role, stone, chunk, x, spring_y, z + offset, material,
+                              along="x", **piece)
+                else:
+                    self.mesh(role, stone, chunk, x + offset, spring_y, z, material,
+                              along="z", **piece)
         return bay_id
 
     def vault(self, role, span, spring_y, rise, length, axis, cross_c, along_c,
               material="vault", **payload):
         """A pointed barrel vault: four-centred rings laid along the hall."""
-        ring = _arch_ring(span / 2.0, rise, 0.45)
+        stones = _arch_voussoirs(span / 2.0, rise, 0.45)
         runs = max(1, int(math.ceil(length / VAULT_CHUNK)))
         chunk = length / runs
-        body = {"construction": "vault course", "unit": "vault_ring", "vault": "pointed barrel",
+        vault_id = f"{role}.{self.counts[role]:04d}"
+        body = {"unit": "voussoir", "vault": "pointed barrel",
                 "span": round(span, 6), "rise": round(rise, 6), "spring_y": round(spring_y, 6),
                 **payload}
         for i in range(runs):
             offset = -length / 2.0 + (i + 0.5) * chunk
-            piece = dict(body, ring=i, rings=runs)
-            if axis == "z":
-                self.mesh(role, ring, chunk, cross_c, spring_y, along_c + offset,
-                          material, along="x", **piece)
-            else:
-                self.mesh(role, ring, chunk, along_c + offset, spring_y, cross_c,
-                          material, along="z", **piece)
+            ring_id = f"{vault_id}.ring{i}"
+            for k, (stone, springer) in enumerate(stones):
+                piece = dict(body, ring=i, rings=runs, ring_id=ring_id, voussoir=k,
+                             construction="vault course" if springer else "vault voussoir")
+                if axis == "z":
+                    self.mesh(role, stone, chunk, cross_c, spring_y, along_c + offset,
+                              material, along="x", **piece)
+                else:
+                    self.mesh(role, stone, chunk, along_c + offset, spring_y, cross_c,
+                              material, along="z", **piece)
 
     def iwan(self, side, axis, cx, cz, width, height, face, back, frame_top,
              material="brick", hood_tiers=0, back_wall=True):
@@ -376,8 +410,9 @@ class PersianBuilder:
         # springing plinths are its own jamb stones.
         face_span = 0.78 * width
         face_rise = self.d.arch_ratio * face_span
-        for sign in (-1, 1):
-            jx = face_span / 2 + 0.3 * sign
+        # A jamb stands under each springing: the arch is cut into voussoirs, and
+        # both springers need masonry beneath them, not only the one on the +side.
+        for jx in (sign * (face_span / 2 + 0.3 * offset) for sign in (-1, 1) for offset in (-1, 1)):
             lo, hi = sorted((face - 0.3, face + 0.3))
             if axis == "z":
                 self.box("iwan_wall", cross_c + jx - 0.3, cross_c + jx + 0.3, 0.0,
@@ -1570,8 +1605,15 @@ def persian_checks(document, scene):
         frames_ok = all(float(p.parameters["frame_top"]) > arcade_roof + 0.4
                         for p in iwans)
         walls_ok = True
+        rings = {}                      # a vault ring is several voussoirs: measure the ring they make
         for p in iwans:
             lo, hi = _bounds(p)
+            key = p.parameters.get("ring_id") or p.id
+            if key in rings:
+                rings[key] = (np.minimum(rings[key][0], lo), np.maximum(rings[key][1], hi))
+            else:
+                rings[key] = (lo, hi)
+        for lo, hi in rings.values():
             flank = [q for q in placements if q.role in wall_roles
                      and _plan_overlap(lo, hi, *_bounds(q))]
             if len(flank) < 3:
@@ -1636,17 +1678,20 @@ def persian_checks(document, scene):
             if mirror not in signatures:
                 mirrored = False
         qibla = by_side.get("south", [None])[0]
+        # The hall is a ring of voussoirs, so its axis is the middle of all of them together.
+        south = [_bounds(p) for p in by_side.get("south", [])]
+        qibla_x = ((min(lo[0] for lo, _ in south) + max(hi[0] for _, hi in south)) / 2) if south else 0.0
         largest = bool(qibla) and all(
             float(qibla.parameters["width"]) > float(p.parameters["width"])
             and float(qibla.parameters["height"]) > float(p.parameters["height"])
             for side, group in by_side.items() if side != "south" for p in group)
         axis_ok = mirrored and largest
         if dome_anchors:
-            axis_ok = axis_ok and abs(float(dome_anchors[0]["x"]) - float(qibla.position[0])) < 1e-6
+            axis_ok = axis_ok and abs(float(dome_anchors[0]["x"]) - qibla_x) < 1e-6
         minarets = [p for p in placements if p.role == "minaret"]
         if len(minarets) == 2:
             axis_ok = axis_ok and abs(minarets[0].position[0] + minarets[1].position[0]
-                                      - 2 * float(qibla.position[0])) < 1e-6
+                                      - 2 * qibla_x) < 1e-6
         checks.append(_check("persian.qibla_axis", axis_ok,
                              "Court, iwans, sanctuary and portal are symmetric about the qibla axis, and the qibla iwan is strictly the largest.",
                              "The composition lost its axis symmetry or the qibla dominance."))

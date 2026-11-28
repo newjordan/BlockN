@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import random
 
-from .historic import TAU, Composer, Form, hull, number, roll_request, style_for
+from .historic import TAU, Composer, Form, hull, number, roll_request, sector_mesh, style_for
 from .schema import canonical_product_name
 
 SCHEMA = "blockn.sonnet/v1"
@@ -217,10 +217,14 @@ class Poem(Composer):
         base = y0 if base is None else base
         for j in range(steps):
             za, zb = foot + (head - foot) * j / steps, foot + (head - foot) * (j + 1) / steps
+            top = y0 + (y1 - y0) * (j + 1) / steps
+            lifts = max(1, math.ceil((top - base) / 1.2 - 1e-9))     # the solid under a tread is laid in lifts
             for k in range(pieces):
                 xa = -width / 2 + width * k / pieces
-                self.member(role, xa, xa + width / pieces, base, y0 + (y1 - y0) * (j + 1) / steps,
-                            za, zb, step=j, construction="solid stair", **params)
+                for n in range(lifts):
+                    self.member(role, xa, xa + width / pieces, base + (top - base) * n / lifts,
+                                base + (top - base) * (n + 1) / lifts, za, zb, step=j, lift=n,
+                                construction="solid stair", **params)
         return steps
 
     def podium(self, role, x0, x1, z0, z1, y0, y1, paving=None, thickness=.5, deck=.2, module=3.2, **params):
@@ -241,10 +245,30 @@ class Poem(Composer):
             if min(ra, rb) > max(1.3, thickness * 1.8):
                 self.ring(role, cx, cz, ra, thickness, ya, yb, top_radius=rb, **params)
                 if core:
-                    self.drum(core, cx, cz, ya, yb, ra - thickness, rb - thickness, sides,
-                              construction="rammed fill", unit="core", **params)
+                    self.core_disc(core, cx, cz, ya, yb, ra - thickness, rb - thickness, sides, **params)
             else:
                 self.lathe(role, cx, cz, [(ya, ra), (yb, rb)], sides, **params)
+
+    def core_disc(self, role, cx, cz, y0, y1, r0, r1=None, sides=20, block=2.6, **params):
+        """One lift of round core fill: a centre block and rings of sector blocks, none wider than ``block``."""
+        r1 = r0 if r1 is None else r1
+        lifts = max(1, math.ceil((y1 - y0) / 1.2 - 1e-9))
+        for j in range(lifts):
+            ya, yb = y0 + (y1 - y0) * j / lifts, y0 + (y1 - y0) * (j + 1) / lifts
+            ra, rb = r0 + (r1 - r0) * j / lifts, r0 + (r1 - r0) * (j + 1) / lifts
+            rings = max(0, math.ceil((min(ra, rb) - block / 2) / block - 1e-9))
+            centre = min(ra, rb) / (rings + .5) / 2 if rings else None
+            fa, fb = ((centre / min(ra, rb)) if rings else 1.,) * 2
+            self.drum(role, cx, cz, ya, yb, ra * fa, rb * fb, sides, construction="rammed fill", unit="core",
+                      lift=j, **params)
+            for k in range(rings):
+                ua, ub = fa + (1 - fa) * k / rings, fa + (1 - fa) * (k + 1) / rings
+                count = max(3, math.ceil(TAU * ra * ub / block))
+                turn = TAU / count * ((j + k) % 2) / 2          # joints broken between rings and lifts
+                for i in range(count):
+                    self.mesh(role, sector_mesh(cx, cz, ra * ua, ra * ub, turn + TAU * i / count,
+                                                turn + TAU * (i + 1) / count, ya, yb, rb * ua, rb * ub),
+                              construction="rammed fill", unit="core", lift=j, ring=k, **params)
 
     def conic(self, role, cx, cz, y0, y1, r0, r1, sides=12, arc=(0., TAU), rot=0., **params):
         """One tier of a cone, tent or pyramid roof in radial pieces; ``arc`` makes a half-cone."""

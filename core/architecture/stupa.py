@@ -53,6 +53,10 @@ SUBSTANCES = {"core_fill": "fired-clay-brick"}
 # A dagoba is brick throughout; what shows of it is the coat of lime. Only its frontispieces are stone.
 DAGOBA_LIME = {"medhi_wall", "anda", "harmika", "harmika_coping", "yasti", "chattra"}
 DAGOBA_BRICK = {"vedika_rail", "vedika_coping", "terrace_paving"}
+# The architraves of the Sanchi toranas are each one sandstone beam, carved in the round and
+# tenoned through the pillars; they were never jointed.
+MASSIVE = {"torana_architrave": "each Sanchi architrave is a single carved sandstone beam"}
+LIFT = 1.5          # the core is laid in lifts, each lift in rings of blocks
 GROUND = .2         # the paved court the whole monument stands on
 PAVING = .25
 GATE = 1.85         # half the break in the railing at each gateway
@@ -127,7 +131,7 @@ class Stupa(Poem):
             steps, shares = ((1.5, .45, 0.) if double else (.9, .45, 0.)), (1 / 3, 2 / 3, 1.)
         else:
             steps, shares = ((1.3, 0.) if double else (0.,)), ((.42, 1.) if double else (1.,))
-        self.slab("ground_paving", -self.w / 2, self.w / 2, -self.d / 2, self.d / 2, 0, GROUND, module=3.0)
+        self.slab("ground_paving", -self.w / 2, self.w / 2, -self.d / 2, self.d / 2, 0, GROUND, module=2.4)
         tiers, y = [], GROUND
         for step, share in zip(steps, shares):
             tiers.append((drum + step, y, GROUND + terrace * share))
@@ -148,7 +152,7 @@ class Stupa(Poem):
         top = y1 - PAVING
         self.ring("medhi_wall", 0, 0, r, .6, y0, top, tier=k)
         for radius, lo, hi in ((r - .6, y0, top), (inner, top, y1)):
-            self.drum("core_fill", 0, 0, lo, hi, radius, radius, 24, construction="rammed fill", unit="core", tier=k)
+            self.core(lo, hi, radius, radius, tier=k)
         bands = max(1, math.ceil((r - inner) / .65 - 1e-9))
         for i in range(bands):
             self.ring("terrace_paving", 0, 0, r - (r - inner) * i / bands, (r - inner) / bands, top, y1,
@@ -167,9 +171,35 @@ class Stupa(Poem):
         self.ring("terrace_railing", 0, 0, r - .05, .22, y1, y1 + .75, tier=k,
                   gaps=((3 * math.pi / 2, max(1.0 / r, 2 * turn), y1, y1 + .75),))
 
+    def core(self, y0, y1, r0, r1, **params):
+        """The solid brick heart of the mound: lifts of concentric rings of blocks round a centre block."""
+        lifts = max(1, math.ceil((y1 - y0) / LIFT - 1e-9))
+        widest = max(r0, r1)
+        rings = max(0, math.ceil((widest - 1.9) / 3. - 1e-9))
+        centre = min(1.9, widest) / widest                  # shares of the radius at which the rings part
+        edges = [centre + (1 - centre) * i / rings for i in range(rings + 1)] if rings else [1.]
+        for j in range(lifts):
+            ya, yb = (y0 + (y1 - y0) * n / lifts for n in (j, j + 1))
+            ra, rb = (r0 + (r1 - r0) * n / lifts for n in (j, j + 1))
+            self.drum("core_fill", 0, 0, ya, yb, ra * edges[0], rb * edges[0], 16, construction="rammed fill",
+                      unit="core", lift=j, ring=0, **params)
+            for i, (inner, outer) in enumerate(zip(edges, edges[1:])):
+                count = max(6, math.ceil(TAU * widest * outer / 3.2))
+                turn = math.pi / count * ((i + j) % 2)      # joints break from ring to ring and lift to lift
+                for n in range(count):
+                    self.mesh("core_fill", sector_mesh(0, 0, ra * inner, ra * outer, turn + TAU * n / count,
+                                                       turn + TAU * (n + 1) / count, ya, yb, rb * inner, rb * outer),
+                              construction="rammed fill", unit="core", lift=j, ring=i + 1, **params)
+
     def dome(self, radius, base, rise):
+        """The dome shell in rings of radial stones over the core; no course is a single disc."""
         stations = anda_stations(self.line("anda"), radius, base, rise)
-        self.revolve("anda", stations, thickness=.5, core="core_fill", sides=24, grade="standard")
+        for (ya, ra), (yb, rb) in zip(stations, stations[1:]):
+            if max(ra, rb) > 1.25:
+                self.ring("anda", 0, 0, ra, .5, ya, yb, top_radius=rb, grade="standard")
+                self.core(ya, yb, ra - .5, rb - .5, member="anda")
+            else:
+                self.lathe("anda", 0, 0, [(ya, ra), (yb, rb)], 24, grade="standard")
         return stations[-1][1]
 
     # ------------------------------------------------------------ the axis
@@ -177,7 +207,7 @@ class Stupa(Poem):
         half = .8 * crown
         body = y + height - .2
         self.ashlar("harmika", (0, (y + body) / 2, 0), (2 * half, body - y, 2 * half))
-        self.member("harmika_coping", -half - .15, half + .15, body, y + height, -half - .15, half + .15)
+        self.slab("harmika_coping", -half - .15, half + .15, -half - .15, half + .15, body, y + height, module=1.7)
         y, spire = y + height, self.h - y - height
         if self.dagoba:
             count = {"single": 3, "triple": 7, "seven": 13}[self.line("parasols")]
@@ -192,7 +222,7 @@ class Stupa(Poem):
             self.drum("yasti", 0, 0, self.h - .5, self.h, tip * .9, .03, member="pinnacle")
             return
         count = {"triple": 3, "single": 1, "seven": 7}[self.line("parasols")]
-        widest = min(1.9, .62 * half) * self.vary("parasol", .08)
+        widest = min(1.15, .62 * half) * self.vary("parasol", .08)      # a parasol is one stone disc
         thick = min(.24, spire / (2.6 * count))
         pitch = (spire - .35) / count
         for k in range(count):
@@ -330,12 +360,17 @@ def rule_checks(document, form):
     yield ("dome_on_drum", seated, "The dome sits on the drum, inside its edge, and is round in plan.",
            "The dome is missing, off the drum, or as wide as the drum.", [] if seated else [p.id for p in dome[:3]])
 
-    crown = by({"harmika_coping", "yasti", "chattra"})
+    crown = by({"yasti", "chattra"})
     stray = [p.id for p in crown if math.hypot(p.position[0] - centre[0], p.position[2] - centre[1]) > .05]
+    coping = by({"harmika_coping"})
+    if coping:                  # the coping is laid in flags: it is centred as a whole, not flag by flag
+        lo, hi = extent(coping)
+        if math.hypot((lo[0] + hi[0]) / 2 - centre[0], (lo[2] + hi[2]) / 2 - centre[1]) > .05:
+            stray += [p.id for p in coping]
     box = by({"harmika"})
     discs = sorted(by({"chattra"}), key=lambda p: p.position[1])
     widths = [p.dimensions[0] for p in discs]
-    upright = bool(dome and box and discs and by({"yasti"})) and not stray
+    upright = bool(dome and box and coping and discs and by({"yasti"})) and not stray
     if upright:
         (lo, hi), top = extent(box), extent(dome)[1][1]
         upright = abs(lo[1] - top) < .05 and abs((lo[0] + hi[0]) / 2 - centre[0]) < .05 and \

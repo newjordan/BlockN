@@ -52,9 +52,15 @@ class ArtDecoTests(unittest.TestCase):
         self.assertLessEqual(rules["tower_share_of_lot"], .25)
         piers = [p for p in self.document.placements if p.role == "pier"]
         tower = max(p.parameters["tier"] for p in piers)
-        # One pier per bay line per tier: none is cut at a floor.
-        spots = [(p.parameters["tier"], p.position[0], p.position[2]) for p in piers]
-        self.assertEqual(len(spots), len(set(spots)))
+        # One stack of stones per bay line per tier, each stone a liftable piece, with no gap in the stack.
+        stacks = {}
+        for p in piers:
+            stacks.setdefault((p.parameters["tier"], round(p.position[0], 3), round(p.position[2], 3)), []).append(p)
+        for stones in stacks.values():
+            stones.sort(key=lambda p: p.position[1])
+            self.assertTrue(all(p.dimensions[1] <= 3.2 for p in stones))
+            for low, high in zip(stones, stones[1:]):
+                self.assertAlmostEqual(low.position[1] + low.dimensions[1] / 2, high.position[1] - high.dimensions[1] / 2)
         tallest = max(p.position[1] + p.dimensions[1] / 2 for p in self.document.placements)
         self.assertAlmostEqual(tallest, 120.0, places=4)
         self.assertEqual({p.substance for p in self.document.placements if p.role == "frame_column"}, {"wrought-iron"})
@@ -94,9 +100,10 @@ class ArtDecoTests(unittest.TestCase):
         top = max(p.parameters["tier"] for p in self.document.placements if p.role == "pier")
 
         def pierce_the_plane(placements):
-            pier = tier(placements, 1)[0]
-            stretch(pier, 1, 1.6)
-            pier.position = (pier.position[0], pier.position[1] + pier.dimensions[1] * .1875, pier.position[2])
+            pier = max(tier(placements, 1), key=lambda p: (p.position[1], -p.position[0], -p.position[2]))
+            rise = 12.0                         # the top stone of a corner pier stack, carried up through the plane
+            pier.position = (pier.position[0], pier.position[1] + rise / 2, pier.position[2])
+            pier.dimensions = (pier.dimensions[0], pier.dimensions[1] + rise, pier.dimensions[2])
         self.assertIn("artdeco.sky_exposure", failed(self.document, pierce_the_plane))
 
         def fatten_the_tower(placements):
@@ -123,7 +130,9 @@ class ArtDecoTests(unittest.TestCase):
         def swell_the_crown(placements):
             crown = [p for p in placements if p.role == "crown_tier"]
             last = max(p.parameters["crown_tier"] for p in crown)
-            stretch(next(p for p in crown if p.parameters["crown_tier"] == last and p.parameters["face"] == "front"), 0, 3)
+            sheet = max((p for p in crown if p.parameters["crown_tier"] == last and p.parameters["face"] == "front"),
+                        key=lambda p: p.position[0])
+            sheet.position = (sheet.position[0] + 9, sheet.position[1], sheet.position[2])
         self.assertIn("artdeco.tapering_crown", failed(self.document, swell_the_crown))
 
 

@@ -77,13 +77,16 @@ class Temple(Composer):
             self.shrine(name, x, z, y, self.h * (1 if central else .78),
                         self.m * (.173 if central else .127), central)
         return self.document({"region": REGION, "period": PERIOD, "terraces": 3, "towers": 5,
-                              "gallery_bays": self.bays, "approach_axis": "-Z"})
+                              "gallery_bays": getattr(self, "laid_bays", self.bays), "approach_axis": "-Z"})
 
     def terrace(self, tier, x, z, base, head):
         t, rim = .48, .18
         self.shell("terrace_face", -x, x, -z, z, base, head - rim, t, tier=tier)
-        self.slab("core_fill", -x + t, x - t, -z + t, z - t, base, head - rim, module=2.1,
-                  unit="core", construction="laterite platform fill", tier=tier)
+        lifts = max(1, math.ceil((head - rim - base) / 1.4 - 1e-9))     # laterite fill is laid in lifts
+        for lift in range(lifts):
+            self.slab("core_fill", -x + t, x - t, -z + t, z - t, base + (head - rim - base) * lift / lifts,
+                      base + (head - rim - base) * (lift + 1) / lifts, module=2.1, unit="core",
+                      construction="laterite platform fill", tier=tier, lift=lift)
         paving_module = {"concept": 2.3, "standard": 1.9, "presentation": 1.55}[self.detail]
         self.slab("terrace_paving", -x, x, -z, z, head - rim, head, module=paving_module, tier=tier)
 
@@ -96,9 +99,11 @@ class Temple(Composer):
         for k in range(count):
             near, far = sorted((sign * (edge + run * k / count), sign * (edge + run * (k + 1) / count)))
             top = head - (head - base) * k / count
-            x0, x1, z0, z1 = (near, far, -width / 2, width / 2) if axis == "x" else (
-                -width / 2, width / 2, near, far)
-            self.member("stair", x0, x1, base, top, z0, z1, tier=tier, axis=axis, sign=sign, tread=k)
+            stones = max(1, math.ceil(width / 2.2 - 1e-9))      # each tread is laid as stones side by side
+            for n in range(stones):
+                left, right = width * (n / stones - .5), width * ((n + 1) / stones - .5)
+                x0, x1, z0, z1 = (near, far, left, right) if axis == "x" else (left, right, near, far)
+                self.member("stair", x0, x1, base, top, z0, z1, tier=tier, axis=axis, sign=sign, tread=k)
 
     def galleries(self, x, z, base):
         # Eight wings leave axial breaks for access. The corridor stays open
@@ -113,7 +118,11 @@ class Temple(Composer):
             for side in (-1, 1):
                 wing = f"{axis}.{facing}.{side}"
                 begin, end = sorted((a * side, b * side))
-                marks = np.linspace(begin + .23, end - .23, self.bays + 1)
+                bays = self.bays                    # a sandstone beam spans no more than a lintel's length
+                while (end - begin - .46) / bays + .23 > 3.15:
+                    bays += 1
+                self.laid_bays = max(getattr(self, "laid_bays", 0), bays)
+                marks = np.linspace(begin + .23, end - .23, bays + 1)
                 beam_top = base + pier_h + .28
                 for row in (-1, 1):
                     line = cross + row * (half - .26)
@@ -195,7 +204,12 @@ class Temple(Composer):
                    (half * .29, y + rise * .64), (0., y + rise),
                    (-half * .29, y + rise * .64), (-half * .51, y + rise * .54),
                    (-half * .68, y + rise * .22), (-half * .92, y + rise * .22)]
-        self.mesh(role, oriented_profile(profile, depth, axis, along, cross), **tags)
+        if half <= 1.5:
+            self.mesh(role, oriented_profile(profile, depth, axis, along, cross), **tags)
+            return
+        # A wide fronton is two carved stones that meet on the centre line.
+        self.mesh(role, oriented_profile([(0., y), *profile[1:7]], depth, axis, along, cross), **tags)
+        self.mesh(role, oriented_profile([*profile[6:], profile[0], (0., y)], depth, axis, along, cross), **tags)
 
     def bell(self, name, x, z, base, height, width):
         rise = height - base
@@ -269,7 +283,13 @@ def rule_checks(document, form):
             base = levels[tier - 2][1][1] if tier > 1 else 0.
             for axis, sign in DIRECTIONS:
                 dim = 0 if axis == "x" else 2
-                ordered = sorted(stairs[tier, axis, sign], key=lambda p: p.position[dim] * sign)
+                treads = {}                         # stones laid side by side make one tread
+                for p in stairs[tier, axis, sign]:
+                    treads.setdefault(round(p.position[dim], 4), p)
+                    first = treads[round(p.position[dim], 4)]
+                    if _bounds(p)[0][1] != _bounds(first)[0][1] or _bounds(p)[1][1] != _bounds(first)[1][1]:
+                        bad_stairs.append(p.id)
+                ordered = sorted(treads.values(), key=lambda p: p.position[dim] * sign)
                 extent = (hi[dim] if sign == 1 else -lo[dim])
                 previous, top = extent, hi[1]
                 for i, p in enumerate(ordered):

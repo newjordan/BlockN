@@ -43,9 +43,18 @@ class TimberwrightTests(unittest.TestCase):
                 r = build(BuildRequest(product=PRODUCT, variant=variant, detail=detail, seed=73))
                 self.assertEqual(r.quality.status, 'pass', [c for c in r.quality.checks if c.status == 'fail'])
                 self.assertEqual(len(r.scene.blocks), len(r.document.placements))
-                ridges = members(r.document, 'ridge_cap')
+                # A ridge is a line of ridge tiles, and a roof plane is courses of covering.
+                tiles = members(r.document, 'ridge_cap')
+                lo = np.min([bounds(p)[0] for p in tiles], axis=0)
+                hi = np.max([bounds(p)[1] for p in tiles], axis=0)
+                along_x = variant == 'longhouse'
+                ridges = {round(float(p.position[2 if along_x else 0]), 3) for p in tiles}
                 self.assertEqual(len(ridges), 2 if variant == 'twin-gable' else 1)
-                self.assertEqual(ridges[0].dimensions[0] > ridges[0].dimensions[2], variant == 'longhouse')
+                self.assertGreater(len(tiles), len(ridges))
+                self.assertTrue(all(max(p.dimensions) <= 1.6 for p in tiles))
+                self.assertEqual(hi[0] - lo[0] > hi[2] - lo[2], along_x)
+                self.assertTrue(all(max(p.dimensions) <= 4.5 for p in members(r.document, 'roof_plane')))
+                self.assertTrue(members(r.document, 'common_rafter'))
                 self.assertEqual(bool(members(r.document, 'valley_flashing')), variant == 'twin-gable')
                 self.assertEqual(len(members(r.document, 'principal_rafter')),
                                  2 * len(ridges) * len(members(r.document, 'tie_beam')))
@@ -56,8 +65,9 @@ class TimberwrightTests(unittest.TestCase):
         r = build(BuildRequest(product=PRODUCT, variant='twin-gable', levels=2, detail='concept'))
         doc = r.document
         lintel, = members(doc, 'entry_lintel')
-        footing, = members(doc, 'plinth')
-        ground_floor = bounds(footing)[1][1]
+        footing = members(doc, 'plinth')           # the plinth is laid in separate stones
+        self.assertGreater(len(footing), 1)
+        ground_floor = bounds(footing[0])[1][1]
         # Walk the line through the wall up to the lintel, not a painted-on door.
         probe = np.array(lintel.position)
         for probe[1] in np.linspace(ground_floor + .05, bounds(lintel)[0][1] - .05, 12):
@@ -118,7 +128,12 @@ class TimberwrightTests(unittest.TestCase):
         plug.position = (lintel.position[0], (lo[1]+sill)/2, lintel.position[2])
         plug.dimensions = (hi[0]-lo[0], lo[1]-sill, hi[2]-lo[2])
         doc.placements.append(plug)
-        floor = members(doc, 'upper_floor')[0]
+        # Widen the board that lies beside the stair well until it covers the flight.
+        steps = members(doc, 'stair_tread')
+        middle = bounds(steps[len(steps) // 2])
+        floor = next(p for p in members(doc, 'upper_floor')
+                     if abs(bounds(p)[1][0] - middle[0][0]) < 1e-6
+                     and bounds(p)[0][2] < (middle[0][2] + middle[1][2]) / 2 < bounds(p)[1][2])
         floor.dimensions = (floor.dimensions[0]+4, *floor.dimensions[1:])
         failed = {c.code for c in rebuild(doc).quality.checks if c.status == 'fail'}
         self.assertTrue({'timber.entry_clear', 'timber.stair_access'} <= failed, failed)

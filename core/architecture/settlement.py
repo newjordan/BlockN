@@ -34,7 +34,7 @@ _OVERRIDE_KEYS = frozenset({
 # Roles must not contain "wall": masonry treats that substring as ashlar.
 _INFRA_ROLES = frozenset({
     "street", "kerb", "stepping_stone", "square", "plot", "garden",
-    "pavement", "podium", "fence", "enclosure",
+    "pavement", "podium", "fence", "enclosure", "paving",
 })
 _YAW = {"south": 0, "east": 90, "north": 180, "west": 270}
 _CS = ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))
@@ -77,6 +77,7 @@ _MAJOR = 8.0
 _KERB_W = 0.22
 _PAVE_W = 1.15
 _PAVING_T = 0.16
+_FLAG_T = 0.10
 _EARTH_T = 0.12
 _KERB_H = 0.14
 _PAVE_H = 0.12
@@ -245,7 +246,7 @@ def build_document(request: BuildRequest) -> BuildDocument:
     for street in plan["streets"]:
         placements.extend(_street_members(street))
     for square in plan["squares"]:
-        placements.append(_square_member(square))
+        placements.extend(_square_member(square))
 
     resolved = BuildRequest(
         architect=ARCHITECT.id,
@@ -1448,11 +1449,12 @@ def _grounds(plot: Dict[str, Any], bounds, members: Sequence[Placement]) -> List
         hx0, hz0, hx1, hz1 = _clip(plot["rect"], (lo[0], lo[2], hi[0], hi[2]))
         height = float(plot["podium"])
         if hx1 - hx0 > 0.2 and hz1 - hz0 > 0.2 and height > 0:
-            members.append(_slab(
-                f"{plot['id']}.podium", "podium", "site",
-                (hx0 + hx1) / 2, height / 2, (hz0 + hz1) / 2,
-                hx1 - hx0, height, hz1 - hz0, _PODIUM_COLOR, "limestone", plot["id"],
+            # The podium is built of squared blocks in bonded rows, not cast as one slab.
+            members.extend(_laid(
+                f"{plot['id']}.podium", "podium", "site", (hx0, hz0, hx1, hz1), 0.0, height,
+                _PODIUM_COLOR, "limestone", plot["id"],
                 {"plot_id": plot["id"], "building_product": parameters.get("building_product")},
+                long=2.4, wide=1.6,
             ))
     return members
 
@@ -1568,40 +1570,48 @@ def _aabb(placements):
 
 def _street_members(street: Dict[str, Any]) -> List[Placement]:
     substance = street["substance"]
-    color = _EARTH if substance == "earth-fill" else _PAVING
-    thickness = _EARTH_T if substance == "earth-fill" else _PAVING_T
+    paved = substance != "earth-fill"
+    color = _PAVING if paved else _EARTH
+    thickness = _PAVING_T if paved else _EARTH_T
+    # A paved street is a rammed bed of gravel and rubble with stone flags laid on it.
+    # The bed is the street; the flags are separate stones no larger than a gang can set.
+    bed = thickness - _FLAG_T if paved else thickness
     members = []
+    flags = []
     root = None
     for index, rect in enumerate(street["rects"]):
         ident = street["id"] if index == 0 else f"{street['id']}.span.{index:02d}"
         x0, z0, x1, z1 = rect
         member = _slab(
-            ident, "street", "circulation", (x0 + x1) / 2, thickness / 2, (z0 + z1) / 2,
-            max(x1 - x0, 0.05), thickness, max(z1 - z0, 0.05), color, substance, root,
+            ident, "street", "circulation", (x0 + x1) / 2, bed / 2, (z0 + z1) / 2,
+            max(x1 - x0, 0.05), bed, max(z1 - z0, 0.05), color, "earth-fill", root,
             _ground_parameters(street, None),
         )
         if root is None:
             root = ident
         members.append(member)
+        if paved:
+            flags.extend(_laid(
+                f"{ident}.flag", "paving", "circulation",
+                (x0, z0, max(x1, x0 + 0.05), max(z1, z0 + 0.05)), bed, _FLAG_T,
+                color, substance, root, _ground_parameters(street, None), numbered=True,
+            ))
+    members.extend(flags)
     for index, rect in enumerate(street.get("kerbs") or []):
         x0, z0, x1, z1 = rect
         if x1 - x0 < 0.05 or z1 - z0 < 0.05:
             continue
-        members.append(_slab(
-            f"{street['id']}.kerb.{index:02d}", "kerb", "circulation",
-            (x0 + x1) / 2, thickness + _KERB_H / 2, (z0 + z1) / 2,
-            x1 - x0, _KERB_H, z1 - z0, _KERB, "limestone", root,
-            _ground_parameters(street, None),
+        members.extend(_laid(
+            f"{street['id']}.kerb.{index:02d}", "kerb", "circulation", rect, thickness, _KERB_H,
+            _KERB, "limestone", root, _ground_parameters(street, None), long=2.4,
         ))
     for index, rect in enumerate(street.get("pavements") or []):
         x0, z0, x1, z1 = rect
         if x1 - x0 < 0.05 or z1 - z0 < 0.05:
             continue
-        members.append(_slab(
-            f"{street['id']}.pavement.{index:02d}", "pavement", "circulation",
-            (x0 + x1) / 2, thickness + _PAVE_H / 2, (z0 + z1) / 2,
-            x1 - x0, _PAVE_H, z1 - z0, _PAVING, "limestone", root,
-            _ground_parameters(street, None),
+        members.extend(_laid(
+            f"{street['id']}.pavement.{index:02d}", "pavement", "circulation", rect, thickness, _PAVE_H,
+            _PAVING, "limestone", root, _ground_parameters(street, None), long=2.4,
         ))
     if street.get("stepping"):
         members.extend(_stepping_stones(street, root, thickness))
@@ -1639,20 +1649,57 @@ def _stone(street, root, index, x, z, paving_top):
     )
 
 
-def _square_member(square: Dict[str, Any]) -> Placement:
+def _square_member(square: Dict[str, Any]) -> List[Placement]:
     x0, z0, x1, z1 = square["rect"]
     if x1 - x0 < 1 or z1 - z0 < 1:
         raise ValueError(f"{square['id']} collapsed to {(x0, z0, x1, z1)}")
     stone = square["surface"] == "stone"
     thickness = _PAVING_T if stone else _EARTH_T
     color = _PAVING if stone else _GRASS if square["surface"] == "green" else _EARTH
-    return _slab(
-        square["id"], "square", "circulation", (x0 + x1) / 2, thickness / 2, (z0 + z1) / 2,
-        x1 - x0, thickness, z1 - z0, color,
-        "limestone" if stone else "earth-fill",
-        square["parent"],
-        {"plot_id": None, "building_product": None, "street_id": square["parent"], "surface_kind": square["surface"]},
-    )
+    parameters = {"plot_id": None, "building_product": None, "street_id": square["parent"],
+                  "surface_kind": square["surface"]}
+    # A stone square is a rammed bed with flags laid on it, like a paved street.
+    bed = thickness - _FLAG_T if stone else thickness
+    members = [_slab(
+        square["id"], "square", "circulation", (x0 + x1) / 2, bed / 2, (z0 + z1) / 2,
+        x1 - x0, bed, z1 - z0, color, "earth-fill", square["parent"], parameters,
+    )]
+    if stone:
+        members.extend(_laid(
+            f"{square['id']}.flag", "paving", "circulation", (x0, z0, x1, z1), bed, _FLAG_T,
+            color, "limestone", square["parent"], dict(parameters), numbered=True,
+        ))
+    return members
+
+
+def _laid(ident, role, kind, rect, y0, height, color, substance, parent, parameters,
+          long=3.0, wide=2.4, numbered=False) -> List[Placement]:
+    """Separate stones covering ``rect``: rows run the long way, with joints broken row to row.
+
+    The first stone keeps ``ident`` unless ``numbered``; no stone is longer
+    than ``long`` or wider than ``wide``.
+    """
+    x0, z0, x1, z1 = rect
+    along_x = x1 - x0 >= z1 - z0
+    a0, a1, b0, b1 = (x0, x1, z0, z1) if along_x else (z0, z1, x0, x1)
+    rows = max(1, math.ceil((b1 - b0) / wide - 1e-9))
+    count = max(1, math.ceil((a1 - a0) / long - 1e-9))
+    step = (a1 - a0) / count
+    stones = []
+    for row in range(rows):
+        c0, c1 = b0 + (b1 - b0) * row / rows, b0 + (b1 - b0) * (row + 1) / rows
+        joints = [a0 + i * step for i in range(1, count)]
+        if row % 2 and count > 1:
+            joints = [a0 + (i + 0.5) * step for i in range(count)]
+        for e0, e1 in zip([a0, *joints], [*joints, a1]):
+            px0, px1, pz0, pz1 = (e0, e1, c0, c1) if along_x else (c0, c1, e0, e1)
+            index = len(stones)
+            name = ident if index == 0 and not numbered else f"{ident}.{index:03d}"
+            stones.append(_slab(
+                name, role, kind, (px0 + px1) / 2, y0 + height / 2, (pz0 + pz1) / 2,
+                px1 - px0, height, pz1 - pz0, color, substance, parent, dict(parameters),
+            ))
+    return stones
 
 
 def _ground_parameters(street, product):

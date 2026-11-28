@@ -21,7 +21,7 @@ import sys
 
 import numpy as np
 
-from .historic import TAU, clamp, extent, hull
+from .historic import TAU, clamp, extent, hull, sector_mesh
 from .schema import ArchitectInfo
 from .sonnet import Poem, controls_for, form
 
@@ -35,7 +35,7 @@ KINDS = {
     "outer_wall": "wall", "wall_lining": "wall", "wall_core": "core", "passage_wall": "wall",
     "threshold": "circulation", "decorated_band": "ornament", "monolith": "ornament",
     "tower_stone": "wall", "tower_core": "core",
-    "hut_floor": "slab", "hut_wall": "wall", "hut_roof": "roof",
+    "hut_floor": "slab", "hut_wall": "wall", "hut_rafter": "beam", "hut_roof": "roof",
 }
 REQUIRED = set(KINDS) - {"passage_wall"}
 FORMS = {PRODUCT: form(
@@ -48,7 +48,8 @@ FORMS = {PRODUCT: form(
     region=REGION, period=PERIOD, mortar="none; every stone is laid dry",
     plan="one closed curve; no straight run and no corner")}
 DEFAULT_SUBSTANCE = "granite"
-SUBSTANCES = {"hut_floor": "mud-brick", "hut_wall": "mud-brick", "hut_roof": "thatch"}
+# A daga floor is puddled clay rammed in place, not a unit: it is placed earth.
+SUBSTANCES = {"hut_floor": "earth-fill", "hut_wall": "mud-brick", "hut_rafter": "hardwood", "hut_roof": "thatch"}
 STONE = ((150, 140, 128, 255), (164, 153, 138, 255), (139, 130, 120, 255), (157, 146, 130, 255))
 SKIN = .5                        # depth of a facing stone
 BAND_ROW, MONOLITH = .28, .9     # two rows of band, then the upright stones
@@ -236,8 +237,26 @@ class Enclosure(Poem):
             # A slightly swelling cone: it draws in slowly at first and faster toward the head.
             profile = [(top * u, r * (1 - .58 * u ** 1.3)) for u in np.linspace(0, 1, 7)]
             start = len(self.placements)
-            self.revolve("tower_stone", profile, thickness=.55, core="tower_core", cx=float(cx), cz=float(cz),
-                         tower=index)
+            # Rings of facing stones around a rubble core; only the narrow head is solid drums.
+            for (ya, ra), (yb, rb) in zip(profile, profile[1:]):
+                skin = min(.55, min(ra, rb) - .5)
+                if skin >= .35:
+                    self.ring("tower_stone", float(cx), float(cz), ra, skin, ya, yb, top_radius=rb, tower=index)
+                    # The rubble core goes in as lifts: a heart no wider than one lift, packed round in sectors.
+                    lifts = max(1, math.ceil((yb - ya) / 1.5 - 1e-9))
+                    for j in range(lifts):
+                        (y0, r0), (y1, r1) = ((ya + (yb - ya) * t, ra - skin + (rb - ra) * t)
+                                              for t in (j / lifts, (j + 1) / lifts))
+                        h0, h1 = min(r0, 1.9), min(r1, 1.9)
+                        self.drum("tower_core", float(cx), float(cz), y0, y1, h0, h1, 20,
+                                  construction="rammed fill", unit="core", tower=index)
+                        if min(r0 - h0, r1 - h1) > 1e-6:
+                            for q in range(8):
+                                self.mesh("tower_core", sector_mesh(float(cx), float(cz), h0, r0, TAU * q / 8,
+                                                                    TAU * (q + 1) / 8, y0, y1, h1, r1),
+                                          construction="rammed fill", unit="core", tower=index)
+                else:
+                    self.lathe("tower_stone", float(cx), float(cz), [(ya, ra), (yb, rb)], 20, tower=index)
             self.tint(start)
 
     def huts(self):
@@ -258,7 +277,14 @@ class Enclosure(Poem):
             door = math.atan2(-z - .12 * b, -x)                       # the door looks to the middle of the yard
             self.ring("hut_wall", x, z, size, .3, floor, wall, gaps=[(door, .45 / size, floor, 1.6)],
                       hut=index, finish="daga")
-            self.conic("hut_roof", x, z, wall, wall + size * .95, size + .5, 0., sides=10, hut=index)
+            # A cone of pole rafters meeting at the apex, thatched in courses from the eave up.
+            eave, apex, sides = size + .5, (x, wall + size * .95, z), 10
+            for k in range(sides):
+                a0, a1 = TAU * k / sides, TAU * (k + 1) / sides
+                self.roof_plane("hut_roof", [(x + eave * math.cos(a0), wall + .08, z + eave * math.sin(a0)),
+                                             (x + eave * math.cos(a1), wall + .08, z + eave * math.sin(a1)), apex],
+                                thickness=.16, course=.5, piece=1.6, rafter="hut_rafter", spacing=1.2,
+                                section=(.08, .1), hut=index, facet=k, construction="thatched cone")
 
 
 Enclosure.module = sys.modules[__name__]

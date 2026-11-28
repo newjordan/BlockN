@@ -22,6 +22,7 @@ KINDS = {
     "gallery_deck": "slab", "bridge_pier": "column", "bridge_seat": "beam",
     "sky_bridge": "circulation", "parapet": "wall", "shear_wall": "wall",
     "facade_rib": "column", "infill": "window", "cast_relief": "trim",
+    "mullion": "column", "transom": "beam",
     "stair_spine": "wall", "stair_tread": "circulation", "stair_landing": "circulation", "stair_guard": "wall",
     "portal_pier": "column", "portal_lintel": "beam", "processional_bench": "seating",
 }
@@ -90,6 +91,7 @@ class Studio(Composer):
     module = sys.modules[__name__]
     TIMBER_KINDS = frozenset()
     PLINTH = .36
+    LIGHT = (2.8, 2.4)          # the largest pane of plate glass: width, height
     PALETTE = {"site_base": (139, 133, 122, 255), "podium": (175, 168, 152, 255),
                "infill": (46, 61, 63, 255), "facade_rib": (188, 179, 161, 255),
                "wall": (163, 154, 139, 255), "beam": (182, 172, 153, 255),
@@ -163,9 +165,25 @@ class Studio(Composer):
             ribs.append(pid)
             run.append((pid, (a + b) / 2))
             if i:
-                pane = self.box("infill", x - pitch + rib / 2, a, y0, y1, *skin(recess, .14), bay=i-1)
-
-                self.recesses.append((pane, (ribs[i-1], pid), back))
+                # Glass comes in lights, not in sheets the size of a bay: the plane is glazed pane by pane.
+                left = x - pitch + rib / 2
+                across = max(1, math.ceil((a - left) / self.LIGHT[0] - 1e-9))
+                up = max(1, math.ceil((y1 - y0) / self.LIGHT[1] - 1e-9))
+                bar = .09                                   # a precast mullion or transom between lights
+                xs = [left + (a - left) * c / across for c in range(across + 1)]
+                ys = [y0 + (y1 - y0) * r / up for r in range(up + 1)]
+                for c in range(1, across):
+                    self.box("mullion", xs[c] - bar / 2, xs[c] + bar / 2, y0, y1, *skin(recess - .04, .22), bay=i-1)
+                for r in range(1, up):
+                    for c in range(across):
+                        self.box("transom", xs[c] + (bar / 2 if c else 0), xs[c + 1] - (bar / 2 if c + 1 < across else 0),
+                                 ys[r] - bar / 2, ys[r] + bar / 2, *skin(recess - .04, .22), bay=i-1)
+                panes = tuple(
+                    self.box("infill", xs[c] + (bar / 2 if c else 0), xs[c + 1] - (bar / 2 if c + 1 < across else 0),
+                             ys[r] + (bar / 2 if r else 0), ys[r + 1] - (bar / 2 if r + 1 < up else 0),
+                             *skin(recess, .14), bay=i-1, light=(c, r))
+                    for c in range(across) for r in range(up))
+                self.recesses.append((panes, (ribs[i-1], pid), back))
         self.station(0, *run)
         return ribs
 
@@ -442,17 +460,21 @@ def rule_checks(document, form):
     yield ("bay_rhythm", not off_grid, "Repeats and deck connections meet their program datums.",
            "A member has drifted off its bay or a deck connection has separated.", sorted(off_grid))
     imitation = {p.id for p in members.values() if p.substance != SUBSTANCES.get(p.role, DEFAULT_SUBSTANCE)}
-    for window, ribs, back in studio.recesses:
-        if window not in members or any(rib not in members for rib in ribs):
-            imitation.add(window)
+    for panes, ribs, back in studio.recesses:
+        if any(pane not in members for pane in panes) or any(rib not in members for rib in ribs):
+            imitation.update(panes)
             continue
-        pane = Bounds.of(members[window])
+        lights = [Bounds.of(members[pane]) for pane in panes]
+        low, high = min(b.low[0] for b in lights), max(b.high[0] for b in lights)
         for rib in ribs:
             blade = Bounds.of(members[rib])
-            reveal = blade.high[2]-pane.high[2] if back else pane.low[2]-blade.low[2]
-            adjacent = min(abs(blade.high[0]-pane.low[0]), abs(pane.high[0]-blade.low[0])) <= TOL
-            if reveal < .35 or blade.overlap(pane, 2) < .12 or blade.overlap(pane, 1) <= TOL or not adjacent:
-                imitation.add(window)
+            adjacent = min(abs(blade.high[0]-low), abs(high-blade.low[0])) <= TOL
+            for pane, light in zip(panes, lights):
+                reveal = blade.high[2]-light.high[2] if back else light.low[2]-blade.low[2]
+                if reveal < .35 or blade.overlap(light, 2) < .12 or not adjacent:
+                    imitation.add(pane)
+            if sum(blade.overlap(light, 1) for light in lights if abs(light.low[0]-low) <= TOL) <= TOL:
+                imitation.update(panes)
     yield ("material_expression", not imitation, "Exposed concrete and recessed glazing express different jobs.",
            "A substrate has been imitated or the glazing no longer sits in a deep reveal.", sorted(imitation))
     if studio.walking_routes:

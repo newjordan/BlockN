@@ -123,7 +123,10 @@ class House(Composer):
         for side, z in ((-1, lo), (1, hi)):
             edge = z - side * overhang
             a, b = sorted((edge, z))
-            self.box("gallery_canopy", -self.clear, self.clear, head, head + .13, a, b, court=i)
+            boards = max(1, math.ceil(2 * self.clear / 1.2 - 1e-9))     # boards span from the wall to the beam
+            for k in range(boards):
+                self.box("gallery_canopy", self.clear * (2 * k / boards - 1), self.clear * (2 * (k + 1) / boards - 1),
+                         head, head + .13, a, b, court=i)
             self.box("gallery_beam", -self.clear, self.clear, head - .16, head,
                      edge - .07, edge + .07, court=i)
             for x in (-self.clear + .20, self.clear - .20):

@@ -54,7 +54,7 @@ class TibetanTests(unittest.TestCase):
         self.assertEqual(result.quality.status, "pass")
         placements = result.document.placements
         self.assertEqual(result.document.metadata["tibetan_rules"]["verse"], pins)
-        self.assertEqual(sum(p.role == "banner" for p in placements), 5)
+        self.assertEqual(len({p.parameters["rank"] for p in placements if p.role == "banner"}), 5)
         self.assertFalse(any(p.role == "pavilion_roof" for p in placements))
         self.assertEqual({p.parameters["block"] for p in placements if p.role == "wing_wall"},
                          {"left-wing-0", "right-wing-0"})
@@ -105,8 +105,10 @@ class TibetanTests(unittest.TestCase):
         self.assertIn("tibetan.frieze_band", failures(document, drop_frieze))
 
         def break_stair(doc):
-            steps = sorted((p for p in doc.placements if p.role == "stair_step"), key=top)
-            doomed = {p.id for p in steps[len(steps) // 2:len(steps) // 2 + 6]}
+            steps = [p for p in doc.placements if p.role == "stair_step"]
+            levels = sorted({round(top(p), 3) for p in steps})       # a step is several stones at one height
+            gone = set(levels[len(levels) // 2:len(levels) // 2 + 6])
+            doomed = {p.id for p in steps if round(top(p), 3) in gone}
             doc.placements = [p for p in doc.placements if p.id not in doomed]
         self.assertIn("tibetan.approach_stair", failures(document, break_stair))
 

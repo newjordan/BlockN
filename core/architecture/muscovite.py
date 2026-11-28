@@ -35,7 +35,7 @@ PERIOD = "Late 15th to 17th centuries"
 VARIANTS = ("five-domed", "tent-roof")
 KINDS = {
     "core_fill": "core", "podium_wall": "wall", "floor_paving": "slab", "porch_step": "circulation",
-    "porch_pier": "pier", "porch_beam": "beam", "porch_roof": "roof",
+    "porch_pier": "pier", "porch_beam": "beam", "porch_roof": "roof", "rafter": "beam",
     "body_wall": "wall", "window_arch": "arch", "portal_arch": "arch", "gable": "gable",
     "interior_pier": "pier", "vault_deck": "slab", "hip_roof": "roof",
     "apse_wall": "wall", "apse_roof": "roof",
@@ -55,7 +55,7 @@ FORMS = {PRODUCT: form(
     orientation="the porch is west (-Z) and the apses east (+Z)",
     openings="round arches over the slit windows and the west portal")}
 DEFAULT_SUBSTANCE = "limestone"
-SUBSTANCES = {"core_fill": "earth-fill", "porch_beam": "oak", "porch_roof": "softwood",
+SUBSTANCES = {"core_fill": "earth-fill", "porch_beam": "oak", "porch_roof": "softwood", "rafter": "softwood",
               "interior_pier": "fired-clay-brick", "vault_deck": "fired-clay-brick",
               "hip_roof": "copper-sheet", "apse_roof": "copper-sheet", "dome": "copper-sheet", "cross": "wrought-iron"}
 TOL = .05
@@ -75,6 +75,27 @@ def outline(shape, half, rise, count=4):
         y = rise * (math.sin(math.pi / 2 * s) if shape == "zakomary" else s)
         points.append((x, y))
     return points
+
+
+def cut(polygon, axis, low, high):
+    """The part of a convex outline between two lines square to ``axis``."""
+    for bound, keep in ((low, 1.), (high, -1.)):
+        out = []
+        for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+            da, db = keep * (a[axis] - bound), keep * (b[axis] - bound)
+            if da >= -1e-9:
+                out.append(a)
+            if (da > 1e-9 and db < -1e-9) or (da < -1e-9 and db > 1e-9):
+                t = da / (da - db)
+                out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        polygon = out
+        if len(polygon) < 3:
+            return []
+    return polygon
+
+
+def area(polygon):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(polygon, polygon[1:] + polygon[:1]))) / 2
 
 
 def bulb_profile(shape, radius, base, height, steps=10):
@@ -174,14 +195,23 @@ class Church(Poem):
             self.run("body_wall", axis, along, cross, length, base, eaves, T, voids=voids, face=face)
 
     def gable(self, role, axis, along, cross, thickness, half, y0, rise, shape, turn=None, **params):
-        """One wall gable, cut as a fan of pieces about the middle of its foot."""
+        """One wall gable, laid in courses of cut stones that follow its outline."""
         right = outline(shape, half, rise)
         points = [(x, y0 + y) for x, y in right] + [(-x, y0 + y) for x, y in right[-2::-1]]
-        for a, b in zip(points, points[1:]):
-            mesh = oriented_profile([(0., y0), a, b], thickness, axis, along, cross)
-            if turn is not None:
-                mesh.vertices = turn(np.asarray(mesh.vertices))
-            self.mesh(role, mesh, construction="carved gable", shape=shape, **params)
+        courses = max(1, math.ceil(rise / .8 - 1e-9))
+        stones = max(1, math.ceil(2 * max(x for x, _ in points) / 1.5 - 1e-9))
+        reach = max(x for x, _ in points)
+        host = self.host(role)
+        for j in range(courses):
+            band = cut(points, 1, y0 + rise * j / courses, y0 + rise * (j + 1) / courses)
+            for k in range(stones):
+                stone = cut(band, 0, -reach + 2 * reach * k / stones, -reach + 2 * reach * (k + 1) / stones)
+                if len(stone) < 3 or area(stone) < 2e-3:
+                    continue
+                mesh = oriented_profile(stone, thickness, axis, along, cross)
+                if turn is not None:
+                    mesh.vertices = turn(np.asarray(mesh.vertices))
+                self.mesh(role, mesh, construction="carved gable", shape=shape, course=j, host_id=host, **params)
 
     def gables(self):
         shape, rise = self.line("gables"), self.gable_rise
@@ -207,8 +237,13 @@ class Church(Poem):
             sill = base + .45 * (height - base)
             self.ring("apse_wall", x, self.ze, radius, .6, 0, height, arc=(0., math.pi),
                       gaps=[(math.pi / 2, .26 / radius, sill, sill + 1.5)], apse=i)
-            self.conic("apse_roof", x, self.ze, height, height + .55 * radius, radius, 0., sides=8,
-                       arc=(0., math.pi), apse=i, construction="sheet over timber")
+            # A half-cone of sheet: a rafter up every hip and courses of sheet between them.
+            apex = (x, height + .55 * radius, self.ze)
+            rim = [(x + radius * math.cos(math.pi * k / 8), height, self.ze + radius * math.sin(math.pi * k / 8))
+                   for k in range(9)]
+            for a, b in zip(rim, rim[1:]):
+                self.roof_plane("apse_roof", [a, b, apex], thickness=.06, course=.6, piece=1.5, rafter="rafter",
+                                spacing=1.2, section=(.1, .14), apse=i, construction="sheet over timber")
 
     def porch(self, depth):
         base, zp, zw = self.base, self.zp, self.zw
@@ -220,12 +255,20 @@ class Church(Poem):
             self.member("porch_beam", side * (half - .3) - .2, side * (half - .3) + .2, head, head + .25, zp + .6, zw)
         self.member("porch_beam", -half, half, head, head + .25, zp, zp + .6)
         eave = head + .25
-        corners = [(x, eave, z) for x in (-half, half) for z in (zp, zw)]
+        # Rafters under boards; a gabled porch has a boarded gable at each end.
+        sw, se, nw, ne = (-half, eave, zp), (half, eave, zp), (-half, eave, zw), (half, eave, zw)
         if self.line("porch") == "gabled":
-            crown = [(0., eave + .5 * width, z) for z in (zp, zw)]
+            front, back = (0., eave + .5 * width, zp), (0., eave + .5 * width, zw)
+            slopes, ends = [[sw, nw, back, front], [ne, se, front, back]], [[sw, se, front], [nw, ne, back]]
         else:
-            crown = [(0., eave + .85 * width, (zp + zw) / 2)]
-        self.mesh("porch_roof", hull(corners + crown), construction="boarded roof", shape=self.line("porch"))
+            top = (0., eave + .85 * width, (zp + zw) / 2)
+            slopes, ends = [[sw, se, top], [se, ne, top], [ne, nw, top], [nw, sw, top]], []
+        for corners in slopes:
+            self.roof_plane("porch_roof", corners, thickness=.05, course=.4, piece=2.4, rafter="rafter", spacing=.8,
+                            section=(.1, .16), construction="boarded roof", shape=self.line("porch"))
+        for corners in ends:
+            self.roof_plane("porch_roof", corners, thickness=.05, course=.4, piece=2.4,
+                            construction="boarded gable", shape=self.line("porch"))
 
     # ------------------------------------------------------------ crowns
     def bulb(self, cx, cz, radius, y, height, gores, crown):
@@ -253,7 +296,7 @@ class Church(Poem):
                             cz - .07, cz + .07, crown=crown, part="bar")
 
     def crown(self, index, cx, cz, radius, y, drum, gores):
-        if radius > 1.4:
+        if radius > 1.15:
             lights = 8 if index == 0 else 4
             gaps = [(math.tau * (k + .5) / lights, .2 / radius, y + .25 * drum, y + .8 * drum) for k in range(lights)]
             self.ring("drum", cx, cz, radius, .45, y, y + drum, gaps=gaps, crown=index)
@@ -271,13 +314,45 @@ class Church(Poem):
         high = [(x * .3, deck + rise, self.cz + (z - self.cz) * .3) for x, _, z in low]
         for i in range(4):
             j = (i + 1) % 4
-            self.mesh("hip_roof", hull([low[i], low[j], high[i], high[j], (0, deck, self.cz), (0, deck + rise, self.cz)]),
-                      construction="sheet over timber")
+            self.roof_plane("hip_roof", [low[i], low[j], high[j], high[i]], thickness=.06, course=.6, piece=1.5,
+                            rafter="rafter", spacing=.9, section=(.12, .18), construction="sheet over timber")
+        self.roof_plane("hip_roof", high, thickness=.06, course=.6, piece=1.5, rafter="rafter", spacing=.9,
+                        section=(.12, .18), construction="sheet over timber")
         self.crown(0, 0., self.cz, rc, deck, self.drum_h, 16)
         lesser, reach = .58 * rc, .31 * side
         for index, (sx, sz) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1)), 1):
             self.crown(index, sx * reach, self.cz + sz * reach, lesser, deck, .62 * self.drum_h, 12)
         return {"domes": 5, "central_drum_radius": round(rc, 3), "drum_height": round(self.drum_h, 3)}
+
+    def facets(self, role, y0, y1, r0, r1, thickness, rot, tier, closed=False, **params):
+        """One course of an eight-sided masonry shell: cut stones along each face, mitred at the corners.
+
+        The shell is hollow, as a tent is. ``closed`` lays the course solid in four
+        quarters, which is the capstone course the neck of the drum stands on.
+        """
+        cx, cz, host = 0., self.cz, self.host(role)
+
+        def at(radius, angle, y):
+            return cx + radius * math.cos(angle), y, cz + radius * math.sin(angle)
+
+        if closed:
+            for quarter in range(4):
+                angles = [rot + math.pi / 2 * quarter + math.pi / 4 * k for k in range(3)]
+                self.mesh(role, hull([(cx, y0, cz), (cx, y1, cz)]
+                                     + [at(r, a, y) for y, r in ((y0, r0), (y1, r1)) for a in angles]),
+                          host_id=host, tier=tier, unit="capstone", **params)
+            return
+        inner = thickness / math.cos(math.pi / 8)
+        count = max(1, math.ceil(2 * max(r0, r1) * math.sin(math.pi / 8) / 1.5 - 1e-9))
+        for face in range(8):
+            a0, a1 = rot + math.pi / 4 * face, rot + math.pi / 4 * (face + 1)
+            for n in range(count):
+                points = []
+                for y, r in ((y0, r0), (y1, r1)):
+                    for rr in (r, max(r - inner, .05)):
+                        ends = np.array([at(rr, a0, y), at(rr, a1, y)])
+                        points += [tuple(ends[0] + (ends[1] - ends[0]) * t) for t in (n / count, (n + 1) / count)]
+                self.mesh(role, hull(points), host_id=host, tier=tier, face=face, **params)
 
     def tent_crown(self, side):
         deck, h = self.deck, self.h
@@ -289,20 +364,21 @@ class Church(Poem):
             raise ValueError(f"{PRODUCT} is too low for a tent roof over walls this wide")
         rot = math.pi / 8                           # faces of the octagon square to the walls
         tiers = max(1, math.ceil(octagon / 1.6))
+        tiers = max(1, math.ceil(octagon / .8))
         for k in range(tiers):
-            self.conic("octagon", 0., self.cz, deck + octagon * k / tiers, deck + octagon * (k + 1) / tiers,
-                       radius, radius, sides=8, rot=rot, tier=k, construction="octagon")
+            self.facets("octagon", deck + octagon * k / tiers, deck + octagon * (k + 1) / tiers,
+                        radius, radius, .7, rot, k, construction="octagon")
         # A kokoshnik against each face of the octagon hides the foot of the tent.
         apothem, face = radius * math.cos(math.pi / 8), radius * math.sin(math.pi / 8)
         for k in range(8):
             self.gable("gable", "x", 0., -apothem - .175, .35, face * .92, deck, octagon * .85, "kokoshniki",
                        turn=rotation(math.pi / 4 * k, 0., self.cz), face="octagon", tier=2, side=k)
         foot = deck + octagon
-        tiers = max(2, math.ceil(tent / 2.4))
+        tiers = max(2, math.ceil(tent / .8))
         for k in range(tiers):
             ra, rb = (radius + (neck_r - radius) * u / tiers for u in (k, k + 1))
-            self.conic("tent", 0., self.cz, foot + tent * k / tiers, foot + tent * (k + 1) / tiers, ra, rb,
-                       sides=8, rot=rot, tier=k, construction="masonry tent")
+            self.facets("tent", foot + tent * k / tiers, foot + tent * (k + 1) / tiers, ra, rb, .5, rot, k,
+                        closed=k == tiers - 1, construction="masonry tent")
         self.crown(0, 0., self.cz, neck_r, foot + tent, neck, 12)
         return {"domes": 1, "tent_height": round(tent, 3), "octagon_radius": round(radius, 3)}
 

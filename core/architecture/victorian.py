@@ -80,6 +80,7 @@ BED_T = 0.02            # lime-mortar bedding under plates and copings
 SLATE_T = 0.04          # slate covering thickness
 SLATE_OVERHANG = 0.12   # slate courses project past the wall faces
 RAFTER_T = 0.09         # common rafter depth
+ROOF_LENGTH = 3.6                   # the longest run of one slate course or ridge capping, in metres
 RAFTER_PITCH = 0.75     # target rafter spacing along the run
 RING_T = 0.11           # gauged-brick arch ring, one brick on edge
 PARAPET_UPSTAND = 0.38  # raked parapet above the slates; the London Acts' 15 in
@@ -491,6 +492,16 @@ class VictorianBuilder:
     def mesh(self, role, polygon, extrusion, x=0.0, y=0.0, z=0.0, material="brick",
              angle=0.0, along="x", **payload):
         """Add an extruded profile member; ``polygon`` is (along, y)."""
+        if role in ("slate_course", "ridge_cap") and not angle and extrusion > ROOF_LENGTH:
+            # A course is laid in lengths, butted over a rafter; a ridge is capped in lengths.
+            count = int(math.ceil(extrusion / ROOF_LENGTH))
+            piece, last = extrusion / count, None
+            for k in range(count):
+                shift = (k + .5) * piece - extrusion / 2
+                last = self.mesh(role, polygon, piece, x + (shift if along == "z" else 0.0), y,
+                                 z + (shift if along == "x" else 0.0), material, 0.0, along,
+                                 **{**payload, "length": k, "lengths": count})
+            return last
         pts = np.asarray(polygon, dtype=float)
         dedup = [pts[0].tolist()]
         for row in pts[1:]:

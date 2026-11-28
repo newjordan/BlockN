@@ -25,7 +25,8 @@ import sys
 import numpy as np
 
 from .coursed import clean, clip
-from .historic import TAU, box_mesh, clamp, extent, hull, oriented_profile, rotation
+from .historic import TAU, box_mesh, clamp, extent, hull, oriented_profile, rotation, sector_mesh
+from .masonry import MAX_COURSE
 from .schema import ArchitectInfo
 from .sonnet import Poem, dome_profile, form
 
@@ -160,10 +161,60 @@ class Tomb(Poem):
         """
         for (ya, ra), (yb, rb) in zip(profile, profile[1:]):
             if min(ra, rb) < 2.4:
-                self.lathe("dome", 0, 0, [(ya, ra), (yb, rb)], sides=20)
+                self.turned("dome", 0, 0, [(ya, ra), (yb, rb)], sides=20)
             else:
                 steep = abs(rb - ra) > .45 * (yb - ya)
                 self.ring("dome", 0, 0, ra, .5, ya, yb, top_radius=rb, grade="standard" if steep else "concept")
+
+    def turned(self, role, cx, cz, profile, sides=12, course=MAX_COURSE, solid=1.25, step=1.5, **params):
+        """A turned solid laid in courses, no stone of it wider than a mason's block.
+
+        A course narrower than ``solid`` is one drum. A wider one is a small
+        drum on the axis with rings of radial stones about it, each stone cut
+        to the facets of the figure and no wider or deeper than ``step``.
+        """
+        host = self.host(role)
+        index = 0
+        for (y0, r0), (y1, r1) in zip(profile, profile[1:]):
+            count = max(1, math.ceil((y1 - y0) / course - 1e-9))
+            for k in range(count):
+                ya, yb = y0 + (y1 - y0) * k / count, y0 + (y1 - y0) * (k + 1) / count
+                ra, rb = r0 + (r1 - r0) * k / count, r0 + (r1 - r0) * (k + 1) / count
+                reach = max(ra, rb)
+                laid = dict(construction="ashlar stack", unit="drum", course=index, host_id=host, **params)
+                index += 1
+                if reach <= solid + 1e-9:
+                    self.drum(role, cx, cz, ya, yb, ra, rb, sides, **laid)
+                    continue
+                facets = sides * max(1, math.ceil(TAU * reach / sides / step - 1e-9))
+                rings = max(1, math.ceil((reach - .8 * solid) / step - 1e-9))
+                cuts = [.8 * solid / reach + (1 - .8 * solid / reach) * j / rings for j in range(rings + 1)]
+                self.drum(role, cx, cz, ya, yb, ra * cuts[0], rb * cuts[0], facets, **laid)
+                for j, (fa, fb) in enumerate(zip(cuts, cuts[1:])):
+                    for i in range(facets):
+                        self.mesh(role, sector_mesh(cx, cz, max(ra * fa, 1e-4), max(ra * fb, 2e-4), TAU * i / facets,
+                                                    TAU * (i + 1) / facets, ya, yb, max(rb * fa, 1e-4),
+                                                    max(rb * fb, 2e-4), segments=1),
+                                  ring=j, stone_index=i, **laid)
+        return host
+
+    def stair(self, role, width, foot, head, y1, riser=.2, piece=1.5, lift=2.8):
+        """A straight stair cut into the plinth, solid beneath, each step built up in blocks."""
+        steps = max(1, math.ceil(y1 / riser - 1e-9))
+        pieces = max(1, math.ceil(width / piece - 1e-9))
+        for j in range(steps):
+            za, zb = foot + (head - foot) * j / steps, foot + (head - foot) * (j + 1) / steps
+            top = y1 * (j + 1) / steps
+            lifts = max(1, math.ceil(top / lift - 1e-9))
+            for k in range(pieces):
+                xa = -width / 2 + width * k / pieces
+                for n in range(lifts):
+                    self.member(role, xa, xa + width / pieces, top * n / lifts, top * (n + 1) / lifts, za, zb,
+                                step=j, construction="solid stair")
+
+    def plate(self, role, cx, cz, half, y0, y1):
+        """A square slab cut into flags."""
+        self.slab(role, cx - half, cx + half, cz - half, cz + half, y0, y1, module=1.6)
 
     def panels(self, role, along, cross, width, y0, y1, thickness, warp=None, skip=None, **params):
         """A thin revetment of slabs on X, each about a metre, breaking joint row by row."""
@@ -213,10 +264,10 @@ class Tomb(Poem):
             a, b = sorted((side * (sw + .4), side * (hw - t)))
             self.fill(a, b, 0, top, -hd + t, inner, module=4.2)
             a, b = sorted((side * sw, side * hw))
-            self.slab("plinth_paving", a, b, -hd, inner, top, P, module=3.2)
+            self.slab("plinth_paving", a, b, -hd, inner, top, P, module=2.4)
         self.fill(-hw + t, hw - t, 0, top, inner, hd - t, module=4.2)
-        self.slab("plinth_paving", -hw, hw, inner, hd, top, P, module=3.2)
-        self.flight("plinth_stair", 2 * sw, -hd, inner, 0, P)
+        self.slab("plinth_paving", -hw, hw, inner, hd, top, P, module=2.4)
+        self.stair("plinth_stair", 2 * sw, -hd, inner, P)
 
     # --------------------------------------------------------------- arches
     def pointed_arch(self, role, wall_role, along, cross, thickness, half, spring, ring, warp=None, **params):
@@ -333,20 +384,19 @@ class Tomb(Poem):
         tall, post = 2.1 * scale, .3 * scale
         side = reach / math.sqrt(2) + post
         if octagonal:
-            self.drum(f"{prefix}_base", cx, cz, y, y + .2, radius + .15, sides=8)
+            self.turned(f"{prefix}_base", cx, cz, [(y, radius + .15), (y + .2, radius + .15)], sides=8)
         else:
-            self.member(f"{prefix}_base", cx - side, cx + side, y, y + .2, cz - side, cz + side)
+            self.plate(f"{prefix}_base", cx, cz, side, y, y + .2)
         for i in range(count):
             angle = TAU * (i + .5) / count
             self.stack(f"{prefix}_column", cx + reach * math.cos(angle), y + .2, cz + reach * math.sin(angle),
                        post, post, tall, "CYLINDER" if octagonal else "CUBE")
         eave = y + .2 + tall
         if octagonal:
-            self.drum(f"{prefix}_eave", cx, cz, eave, eave + .16, radius + .4, sides=8)
+            self.turned(f"{prefix}_eave", cx, cz, [(eave, radius + .4), (eave + .16, radius + .4)], sides=8)
         else:
-            self.member(f"{prefix}_eave", cx - side - .4, cx + side + .4, eave, eave + .16,
-                        cz - side - .4, cz + side + .4)
-        self.lathe(f"{prefix}_dome", cx, cz, dome_profile("onion" if self.taj else "pointed", radius * .8, eave + .16,
+            self.plate(f"{prefix}_eave", cx, cz, side + .4, eave, eave + .16)
+        self.turned(f"{prefix}_dome", cx, cz, dome_profile("onion" if self.taj else "pointed", radius * .8, eave + .16,
                                                            radius * 1.3, steps=5), sides=10, course=.5)
         return eave + .16 + radius * 1.3
 
@@ -360,8 +410,8 @@ class Tomb(Poem):
         for k in range(3):
             y0, y1 = P + (top - P) * k / 3, P + (top - P) * (k + 1) / 3
             r0, r1 = foot + (head - foot) * k / 3, foot + (head - foot) * (k + 1) / 3
-            self.lathe("minaret_shaft", -m, -m, [(y0, r0), (y1 - .28, r1)], sides=12, stage=k)
-            self.drum("minaret_balcony", -m, -m, y1 - .28, y1, r1 + .45, sides=12, stage=k)
+            self.turned("minaret_shaft", -m, -m, [(y0, r0), (y1 - .28, r1)], sides=12, stage=k)
+            self.turned("minaret_balcony", -m, -m, [(y1 - .28, r1 + .45), (y1, r1 + .45)], sides=12, stage=k)
         return round(self.kiosk("minaret", -m, -m, top, head + .1, .7), 3)
 
     # ---------------------------------------------------------- the centre
@@ -375,23 +425,40 @@ class Tomb(Poem):
         half = self.T - WALL
         cut = self.c - WALL * (2 - math.sqrt(2))
         flat = half - cut
-        self.slab("roof_deck", -flat, flat, -half, half, deck, self.head, module=3.2)
+        self.slab("roof_deck", -flat, flat, -half, half, deck, self.head, module=2.4)
         for side in (-1, 1):
             a, b = sorted((side * flat, side * half))
-            self.slab("roof_deck", a, b, -flat, flat, deck, self.head, module=3.2)
+            self.slab("roof_deck", a, b, -flat, flat, deck, self.head, module=2.4)
             for end in (-1, 1):
                 corners = [(side * flat, end * flat), (side * half, end * flat), (side * flat, end * half)]
-                self.mesh("roof_deck", _prism(corners, deck, self.head))
+                for piece in _halved(corners):
+                    self.mesh("roof_deck", _prism(piece, deck, self.head))
 
     def finial(self, y, collar):
         """The lotus over the dome's collar and the gilded finial; its tip is the height of the building."""
         rise = self.h - y
-        self.lathe("lotus", 0, 0, [(y, collar * 1.6), (y + .22 * rise, collar * 1.15)], sides=16, course=.4)
+        self.turned("lotus", 0, 0, [(y, collar * 1.6), (y + .22 * rise, collar * 1.15)], sides=16, course=.4)
         if self.line("finial") == "lotus-kalash":
             shape = ((.22, .5), (.38, .85), (.5, .35), (.62, .62), (.74, .25), (1., .06))
         else:
             shape = ((.22, .5), (.34, .3), (1., .06))
-        self.lathe("finial", 0, 0, [(y + u * rise, collar * r) for u, r in shape], sides=12, course=.4)
+        self.turned("finial", 0, 0, [(y + u * rise, collar * r) for u, r in shape], sides=12, course=.4,
+                    solid=.75, step=1.1)
+
+
+def _halved(corners):
+    """A right-angled corner of the deck cut into square flags, with a half flag along the cut edge."""
+    (rx, rz), (ax, az), (bx, bz) = corners
+    n = max(1, math.ceil(max(math.dist((rx, rz), (ax, az)), math.dist((rx, rz), (bx, bz))) / 1.8 - 1e-9))
+    ux, uz, vx, vz = (ax - rx) / n, (az - rz) / n, (bx - rx) / n, (bz - rz) / n
+
+    def at(i, j):
+        return rx + ux * i + vx * j, rz + uz * i + vz * j
+    pieces = []
+    for i in range(n):
+        for j in range(n - i):
+            pieces.append([at(i, j), at(i + 1, j), at(i, j + 1)] + ([at(i + 1, j + 1)] if i + j < n - 1 else []))
+    return pieces
 
 
 def _prism(corners, y0, y1):

@@ -233,7 +233,9 @@ class PersianTests(unittest.TestCase):
             # mirror pairs across the axis x = qibla center x: every iwan
             # either sits on the axis (north and south halls) or has a twin
             # mirrored across it with the same dimensions (east and west)
-            cx = qibla.position[0]
+            # the hall is a ring of voussoirs, so its axis is the middle of them all
+            south = [bounds(p) for p in iwans if p.parameters['side'] == 'south']
+            cx = (min(lo[0] for lo, _ in south) + max(hi[0] for _, hi in south)) / 2
             signature = {(round(p.position[0], 4), round(p.position[1], 4),
                           round(p.position[2], 4),
                           tuple(round(d, 4) for d in p.dimensions))

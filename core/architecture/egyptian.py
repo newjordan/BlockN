@@ -15,7 +15,8 @@ from __future__ import annotations
 import math
 import sys
 
-from .historic import Composer, Form, Voids, batter, clamp, extent, hull, taper, unmirrored
+from .historic import TAU, Composer, Form, Voids, batter, clamp, extent, hull, taper, unmirrored
+from .masonry import MAX_COURSE
 from .schema import ArchitectInfo
 
 ARCHITECT = ArchitectInfo("egyptian", "1.0.0", "Egyptian Architect")
@@ -63,6 +64,13 @@ SUBSTANCES = {
     "shrine": "cedar",
 }
 DEFAULT_SUBSTANCE = "sandstone"
+# Parts that are one stone in the temples themselves. Everything else is cut to a unit of its substance.
+MASSIVE = {
+    "obelisk": "an obelisk is a single shaft of Aswan granite, quarried and raised in one piece",
+    "architrave": "each architrave is one granite beam spanning from column to column; there is no arch to stand in for it",
+    "gate_lintel": "the pylon gate is spanned by single granite lintels laid side by side",
+    "door_lintel": "a doorway is spanned by one granite lintel",
+}
 
 
 class Temple(Composer):
@@ -166,7 +174,7 @@ class Temple(Composer):
         self.slab("floor", -clear, clear, hall1, back - wall_t, 0, floors[2], 2.0)
         self.ramp(hall1, floors[1], floors[2], 1.2)
         zc = (hall1 + back) / 2
-        self.member("shrine", -.9, .9, floors[2], floors[2] + 2.4, zc - 1.1, zc + 1.1, construction="gilded cedar naos")
+        self.shrine(floors[2], zc)
         return self.document({"typology": "axial cult temple", "pylon_height": h, "pylon_batter": "about 1 in 9",
                               "nave_column_height": round(nave_h, 3), "aisle_column_height": round(aisle_h, 3),
                               "column_slenderness": round(nave_h / (2 * radius), 2), "aisle_rows": rows,
@@ -212,7 +220,13 @@ class Temple(Composer):
         for sign in (-1, 1):
             for share in (.3, .72):
                 x = sign * (gate + tower * share)
-                self.drum("flag_mast", x, front - .55, 0, top + 2.0, .28, .12, sides=8, construction="cedar flagstaff")
+                # No cedar grows as tall as a pylon: the staff is spliced from lengths of trunk.
+                tall = top + 2.0
+                lengths = max(1, math.ceil(tall / 12.))
+                for k in range(lengths):
+                    ya, yb = tall * k / lengths, tall * (k + 1) / lengths
+                    self.drum("flag_mast", x, front - .55, ya, yb, .28 - .16 * ya / tall, .28 - .16 * yb / tall,
+                              sides=8, construction="cedar flagstaff, spliced", length=k)
                 self.member("pennant", x, x + sign * 1.4, top + 1.2, top + 1.9, front - .57, front - .53,
                             construction="linen pennant")
             # Obelisk: one stone, tapering shaft and a pyramidion.
@@ -239,9 +253,61 @@ class Temple(Composer):
             block = .8 * r
         profile = [(floor + y, radius_) for y, radius_ in profile]
         steps = [(a, b) for a, b in zip(profile, profile[1:]) if b[0] - a[0] > 1e-9]
-        for a, b in steps:
-            self.lathe("column_drum", x, z, [a, b], order=order)
+        course = 0
+        for (ya, ra), (yb, rb) in steps:
+            count = max(1, int(math.ceil((yb - ya) / MAX_COURSE - 1e-9)))
+            for k in range(count):
+                u0, u1 = k / count, (k + 1) / count
+                self.drum_course(x, z, ya + (yb - ya) * u0, ya + (yb - ya) * u1,
+                                 ra + (rb - ra) * u0, ra + (rb - ra) * u1, course, order)
+                course += 1
         self.member("abacus", x - block, x + block, floor + .97 * h, height, z - block, z + block, order=order)
+
+    def drum_course(self, x, z, y0, y1, r0, r1, course, order, sides=16):
+        """One course of a column. A great drum is too wide for one stone, so it is laid as
+        half drums or in sectors, the joints breaking over the course below."""
+        wide = 2 * max(r0, r1)
+        parts = 1 if wide <= 2.4 else 2 if wide <= 3.1 else 4 if wide <= 4.4 else 8
+        tag = dict(construction="ashlar stack", unit="drum", course=course, order=order)
+        if parts == 1:
+            self.drum("column_drum", x, z, y0, y1, r0, r1, sides, **tag)
+            return
+        sides = 32 if parts == 8 else sides         # so a turned joint still falls on a facet
+        turn = (course % 2) * TAU / (2 * parts)
+        span = sides // parts
+        for part in range(parts):
+            points = [(x, y, z) for y in (y0, y1)] if parts > 2 else []
+            points += [(x + r * math.cos(turn + TAU * (part * span + i) / sides), y,
+                        z + r * math.sin(turn + TAU * (part * span + i) / sides))
+                       for y, r in ((y0, r0), (y1, r1)) for i in range(span + 1)]
+            self.mesh("column_drum", hull(points), segment=part, **tag)
+
+    def shrine(self, floor, zc):
+        """The naos: a cedar cabinet framed of posts and rails, boarded, with a pair of doors to the axis."""
+        x, z, tall, post, board = .9, 1.1, 2.4, .12, .04
+        tag = dict(construction="gilded cedar naos")
+        self.member("shrine", -x, x, floor, floor + .16, zc - z, zc + z, part="sledge", **tag)
+        base, head = floor + .16, floor + tall - .14
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                self.member("shrine", *sorted((sx * x, sx * (x - post))), base, head,
+                            *sorted((zc + sz * z, zc + sz * (z - post))), part="post", **tag)
+        planks = 4
+        for sx in (-1, 1):                                  # the two sides, boarded upright
+            for k in range(planks):
+                za = zc - z + post + (2 * z - 2 * post) * k / planks
+                self.member("shrine", *sorted((sx * (x - .02), sx * (x - .02 - board))), base, head,
+                            za, za + (2 * z - 2 * post) / planks, part="board", **tag)
+        for k in range(planks):                             # the back
+            xa = -x + post + (2 * x - 2 * post) * k / planks
+            self.member("shrine", xa, xa + (2 * x - 2 * post) / planks, base, head,
+                        zc + z - .02 - board, zc + z - .02, part="board", **tag)
+        for sx in (-1, 1):                                  # the doors, facing down the axis
+            self.member("shrine", *sorted((sx * .02, sx * (x - post))), base, head,
+                        zc - z + .02, zc - z + .02 + board, part="door", **tag)
+        for k in range(planks):                             # the cavetto roof, boarded across
+            za = zc - z + 2 * z * k / planks
+            self.member("shrine", -x, x, head, floor + tall, za, za + 2 * z / planks, part="roof", **tag)
 
     def colonnade(self, x, z0, z1, height, radius, order, floor, beam_to=None):
         """A mirrored pair of column rows along Z carrying architraves."""

@@ -146,9 +146,18 @@ class Pyramid(Composer):
             for k in range(runs):
                 za, zb = -foot + (foot - head) * k / runs, -foot + (foot - head) * (k + 1) / runs
                 base = height * k / runs
-                self.slab("alfarda", x0, x1, za, zb, max(0.0, base - 1.2), base + .45,
-                          warp=shear_y(2, za, height / (foot - head)) if base > 1.2 else self.wedge(za, height / (foot - head), base + .45),
-                          flight=quarter, construction="sloping balustrade slab")
+                # Each run of the balustrade is laid in courses that rake with the stair, so no stone
+                # is taller than a course; only the top bed of the lowest stones is cut to the slope.
+                low, top, slope = max(0.0, base - 1.2), base + .45, height / (foot - head)
+                lifts = max(1, int(math.ceil((top - low) / .6 - 1e-9)))
+                for lift in range(lifts):
+                    ya, yb = low + (top - low) * lift / lifts, low + (top - low) * (lift + 1) / lifts
+                    if base > 1.2:
+                        warp = shear_y(2, za, slope)
+                    else:
+                        warp = self.wedge(za, slope, top) if lift == lifts - 1 else None
+                    self.slab("alfarda", x0, x1, za, zb, ya, yb, warp=warp, flight=quarter, course=lift,
+                              construction="sloping balustrade, coursed")
 
     @staticmethod
     def wedge(origin, slope, top):

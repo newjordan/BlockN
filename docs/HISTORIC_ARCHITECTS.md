@@ -106,9 +106,36 @@ and then leaned, so their joints stay continuous. Round-headed openings are
 real arches: an odd number of voussoirs with a keystone, and coursed spandrels
 above. Curved walls are radial stones with staggered joints.
 
-Three kinds of member are deliberately single pieces, because they were:
-Egyptian architraves, lintels, roof slabs and obelisks; Mesoamerican door
-lintels; and timber posts, beams and rafters.
+## Every part is a piece
+
+The gate `craft.buildable_members` measures every placement in every build,
+whatever its role or block type, against the largest unit its own substance
+comes in (`core/architecture/members.py`). A roof is rafters under courses of
+tile, slate, shingle, thatch or sheet. It is not one polygon the size of the
+roof. A glazed wall is lights between bars. A dome is rings of cut stones.
+
+| Substance | Largest unit (m) |
+| --- | --- |
+| Stone, brick, earth units | 3.2 x 2.5 x 1.4: a cut stone up to a lintel, or one laid panel |
+| Timber | a beam or post 15 x 0.7 x 0.7; a plank 8 x 1.5 x 0.25; a framed leaf 2.6 x 2 x 0.3 |
+| Roofing | one length of a course, 4.5 x 1.6 x 0.8 |
+| Metal | a section 15 x 0.7 x 0.7; a sheet 3.2 x 1.5 x 0.15; a casting 1.6 cubed |
+| Glass | one light, 4 x 2.6 x 0.25 |
+| Hidden core fill | one lift, 4.2 x 4.2 x 1.7 |
+
+The part is measured in its own bounding box or along its own principal axes,
+so a raking rafter is judged by its length and section. Substances that are
+placed and not made in units (rammed earth, poured concrete, plaster, soil,
+cloth) have no unit size.
+
+A module may name roles that really are one piece in a `MASSIVE` table, with
+the reason for each: Egyptian obelisks, architraves and lintels; the Sanchi
+gateway architraves; Chinese hall columns; the Dravidian mandapa beams; and
+every member of a Lalibela church, which is cut from the living rock. A test
+requires each entry to state its reason.
+
+`Composer.roof_plane` lays one planar roof slope as rafters and coursed
+covering, for architects that have no roof builder of their own.
 
 ## Block count
 
@@ -459,7 +486,8 @@ sampler. Manual overrides can take a request outside its architect's envelope.
 ## Quality rules
 
 Every build passes the shared gates (watertight members, positive volume,
-unique IDs, human-scale masonry, running bond, ground contact) and these
+unique IDs, human-scale masonry, buildable members, running bond, ground
+contact) and these
 tradition rules. They are measured from the members, so they still fail on a
 damaged document whose metadata has been stripped.
 

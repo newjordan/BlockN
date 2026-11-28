@@ -23,7 +23,7 @@ import sys
 
 import numpy as np
 
-from .historic import Composer, Form, clamp, extent, hull, oriented_profile, unmirrored
+from .historic import TAU, Composer, Form, clamp, extent, hull, oriented_profile, unmirrored
 from .schema import ArchitectInfo
 
 ARCHITECT = ArchitectInfo("stave", "1.0.0", "Nordic Stave Architect")
@@ -148,8 +148,54 @@ def _prism_slope_z(x0, x1, z_low, z_high, y_low, y_high, thick):
     return hull(pts)
 
 
+def _stick(foot, head, width, depth, drop=0.0):
+    """One straight timber from ``foot`` to ``head``: its top edge lies ``drop`` below the line between them."""
+    foot, head = np.asarray(foot, dtype=float), np.asarray(head, dtype=float)
+    side = np.cross(head - foot, (0.0, 1.0, 0.0))
+    side = side / np.linalg.norm(side) * width / 2
+    return hull([q + k * side - (0.0, drop + low, 0.0)
+                 for q in (foot, head) for k in (-1, 1) for low in (0.0, depth)])
+
+
 class StaveBuilder(Composer):
     PALETTE = PALETTE
+    LOG = 9.0           # the longest single timber; a longer run is scarfed from equal lengths
+    COURSE = {"concept": 0.9, "standard": 0.6, "presentation": 0.4}       # shingle course up the slope
+    PIECE = {"concept": 1.6, "standard": 1.2, "presentation": 0.85}       # length of one run of shingles
+
+    def member(self, role, x0, x1, y0, y1, z0, z1, block_type="CUBE", **params):
+        """A timber no longer than one log: a longer run is laid as equal lengths butted end to end."""
+        spans = [abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)]
+        axis = spans.index(max(spans))
+        if block_type != "CUBE" or spans[axis] <= self.LOG or self.module.KINDS[role] in {"foundation", "slab"}:
+            return super().member(role, x0, x1, y0, y1, z0, z1, block_type, **params)
+        count = int(math.ceil(spans[axis] / self.LOG - 1e-9))
+        low = [x0, y0, z0]
+        high = [x1, y1, z1]
+        for k in range(count):
+            a, b = list(low), list(high)
+            a[axis] = low[axis] + (high[axis] - low[axis]) * k / count
+            b[axis] = low[axis] + (high[axis] - low[axis]) * (k + 1) / count
+            last = super().member(role, a[0], b[0], a[1], b[1], a[2], b[2], block_type, length=k, **params)
+        return last
+
+    def shingle_cone(self, role, cx, cz, y0, y1, r0, r1, sides, rot=0.0, thick=0.08, **params):
+        """A cone, spire or skirt roof: a hip rafter up every arris and shingle courses on every facet."""
+        run = max(r0 - r1, 0.05) * math.cos(math.pi / sides)
+        drop = thick * math.hypot(1.0, (y1 - y0) / run)        # the covering's depth, measured plumb
+
+        def at(radius, angle, y):
+            return (cx + radius * math.cos(angle), y, cz + radius * math.sin(angle))
+
+        for i in range(sides):
+            a0, a1 = rot + TAU * i / sides, rot + TAU * (i + 1) / sides
+            closed = r1 <= 0.02
+            head = (cx, y1, cz) if closed else at(r1, a0, y1)
+            self.mesh("rafter", _stick(at(r0, a0, y0), head, 0.10, 0.12, drop),
+                      **{**params, "construction": "pine hip rafter", "hip": i})
+            corners = [at(r0, a0, y0), at(r0, a1, y0)] + ([(cx, y1, cz)] if closed else [at(r1, a1, y1), at(r1, a0, y1)])
+            self.roof_plane(role, corners, thickness=thick, course=self.COURSE[self.detail],
+                            piece=self.PIECE[self.detail], facet=i, **params)
     TIMBER_KINDS = frozenset({"column", "beam", "bracket", "infill", "platform", "roof"})
 
     def compose(self):
@@ -168,13 +214,16 @@ class StaveBuilder(Composer):
         count = max(2, int(math.ceil(length / target_w - 1e-9)))
         step = length / count
         ht = thickness / 2.0
+        lifts = max(1, int(math.ceil((y1 - y0) / 7.5 - 1e-9)))      # a stave plank is one board up to 7.5 m
         for i in range(count):
             a0 = along0 + i * step
             a1 = along0 + (i + 1) * step
-            if axis == "x":
-                self.member(role, a0, a1, y0, y1, cross - ht, cross + ht, plank=i, **params)
-            else:
-                self.member(role, cross - ht, cross + ht, y0, y1, a0, a1, plank=i, **params)
+            for lift in range(lifts):
+                ya, yb = y0 + (y1 - y0) * lift / lifts, y0 + (y1 - y0) * (lift + 1) / lifts
+                if axis == "x":
+                    Composer.member(self, role, a0, a1, ya, yb, cross - ht, cross + ht, plank=i, **params)
+                else:
+                    Composer.member(self, role, cross - ht, cross + ht, ya, yb, a0, a1, plank=i, **params)
 
     def gable_roof(self, role, hx, z0, z1, y_eave, y_ridge, thick=0.26, over_x=0.42, over_z=0.35,
                    barge=True, crest=True, dragons=True, tier="nave"):
@@ -200,29 +249,14 @@ class StaveBuilder(Composer):
                 ]
                 self.mesh("rafter", hull(pts), construction="pine roof rafter", roof_tier=tier, rafter=r)
 
-        # 2. Overlapping shingle courses up each slope, segmented along Z.
-        courses = {"concept": 3, "standard": 5, "presentation": 7}[self.detail]
-        seg_len = {"concept": 1.6, "standard": 1.2, "presentation": 0.85}[self.detail]
-        segs_z = max(3, int(math.ceil((zb - za) / seg_len)))
-        for c in range(courses):
-            u0 = c / courses
-            u1 = (c + 1) / courses
-            ya = y_eave + (y_ridge - y_eave) * u0
-            yb = y_eave + (y_ridge - y_eave) * u1
-            # Slight overlap step between shingle courses so each course reads as laid shingles.
-            xa_l = -run_x * (1.0 - u0)
-            xb_l = -run_x * (1.0 - u1)
-            xa_r = run_x * (1.0 - u1)
-            xb_r = run_x * (1.0 - u0)
-            for k in range(segs_z):
-                s0 = za + (zb - za) * k / segs_z
-                s1 = za + (zb - za) * (k + 1) / segs_z
-                self.mesh(role, _prism_slope(xa_l, xb_l, ya, yb, s0, s1, thick, -1),
-                          construction="tarred wood shingles", slope=round(slope, 3),
-                          roof_tier=tier, course=c, side="left")
-                self.mesh(role, _prism_slope(xa_r, xb_r, ya, yb, s0, s1, thick, 1),
-                          construction="tarred wood shingles", slope=round(slope, 3),
-                          roof_tier=tier, course=c, side="right")
+        # 2. Shingle courses up each slope, laid on the rafters in runs along the eave.
+        cover = thick / math.hypot(1.0, slope)             # the covering's depth square to the slope
+        for side, label in ((-1, "left"), (1, "right")):
+            ex = side * run_x
+            self.roof_plane(role, [(ex, y_eave + thick, za), (ex, y_eave + thick, zb),
+                                   (0.0, y_ridge + thick, zb), (0.0, y_ridge + thick, za)],
+                            thickness=cover, course=self.COURSE[self.detail], piece=self.PIECE[self.detail],
+                            construction="tarred wood shingles", slope=round(slope, 3), roof_tier=tier, side=label)
 
         # Continuous timber ridge beam inside the peak.
         rb_h = max(0.24, thick)
@@ -232,10 +266,20 @@ class StaveBuilder(Composer):
         # Triangular gable end walls closing both ends.
         wall_t = 0.22
         y_wall_base = y_eave + (over_x * slope) - 0.12
-        gable_poly = [(-hx, y_wall_base), (hx, y_wall_base), (0.0, y_ridge + 0.05)]
+        y_peak = y_ridge + 0.05
+        board = {"concept": 1.15, "standard": 0.62, "presentation": 0.42}[self.detail]
+        boards = 2 * max(1, int(math.ceil(hx / board - 1e-9)))          # an even count: a joint under the ridge
+
+        def rake(x):
+            return y_wall_base + (y_peak - y_wall_base) * (1.0 - abs(x) / hx)
+
         for z_end, label in ((z0 + wall_t / 2, "west"), (z1 - wall_t / 2, "east")):
-            self.mesh("gable_panel", oriented_profile(gable_poly, wall_t, "x", 0.0, z_end),
-                      construction="vertical stave gable", face=label, roof_tier=tier)
+            for k in range(boards):
+                xa, xb = -hx + 2 * hx * k / boards, -hx + 2 * hx * (k + 1) / boards
+                poly = [(xa, y_wall_base), (xb, y_wall_base)]
+                poly += [(x, rake(x)) for x in (xb, xa) if rake(x) > y_wall_base + 1e-6]
+                self.mesh("gable_panel", oriented_profile(poly, wall_t, "x", 0.0, z_end),
+                          construction="vertical stave gable", face=label, roof_tier=tier, plank=k)
 
         # Raking carved bargeboards at both gable ends.
         if barge:
@@ -367,47 +411,21 @@ class StaveBuilder(Composer):
         zb = z1 + 0.18
         zi = (z_inner0 + 0.1) if (wrap_west and z_inner0 > z0 + 0.2) else za
 
-        # Mitered front corner segments (from za at outer eave to zi at inner wall), then straight runs.
-        if wrap_west and zi > za + 0.1:
-            for side in (-1, 1):
-                ex, wx = side * ox, side * ix
-                pts = [
-                    (ex, y_eave, za), (ex, y_eave + thick, za),
-                    (ex, y_eave, zi), (ex, y_eave + thick, zi),
-                    (wx, y_top, zi), (wx, y_top + thick, zi),
-                ]
-                self.mesh(role, hull(pts), construction="tarred wood shingles",
-                          slope=round(slope, 3), roof_tier=tier, side="right" if side > 0 else "left")
-            # West hipped trapezoid meeting the left and right miters exactly along the diagonal.
-            west_pts = [
-                (-ox, y_eave, za), (-ox, y_eave + thick, za),
-                (ox, y_eave, za), (ox, y_eave + thick, za),
-                (-ix, y_top, zi), (-ix, y_top + thick, zi),
-                (ix, y_top, zi), (ix, y_top + thick, zi),
-            ]
-            self.mesh(role, hull(west_pts), construction="tarred wood shingles",
-                      slope=round(slope, 3), roof_tier=tier, side="west")
-
-        courses = {"concept": 2, "standard": 4, "presentation": 5}[self.detail]
-        seg_len = {"concept": 1.6, "standard": 1.2, "presentation": 0.9}[self.detail]
-        segs = max(3, int(math.ceil((zb - zi) / seg_len)))
-        for c in range(courses):
-            u0, u1 = c / courses, (c + 1) / courses
-            ya = y_eave + (y_top - y_eave) * u0
-            yb = y_eave + (y_top - y_eave) * u1
-            xa_l = -(ox + (ix - ox) * u0)
-            xb_l = -(ox + (ix - ox) * u1)
-            xa_r = ox + (ix - ox) * u1
-            xb_r = ox + (ix - ox) * u0
-            for k in range(segs):
-                s0 = zi + (zb - zi) * k / segs
-                s1 = zi + (zb - zi) * (k + 1) / segs
-                self.mesh(role, _prism_slope(xa_l, xb_l, ya, yb, s0, s1, thick, -1),
-                          construction="tarred wood shingles", slope=round(slope, 3),
-                          roof_tier=tier, course=c, side="left")
-                self.mesh(role, _prism_slope(xa_r, xb_r, ya, yb, s0, s1, thick, 1),
-                          construction="tarred wood shingles", slope=round(slope, 3),
-                          roof_tier=tier, course=c, side="right")
+        # Each slope is one plane: rafters from the eave plate up to the wall, shingle courses over them.
+        # The side slopes and the west slope meet along the hip, mitred exactly on the diagonal.
+        mitred = wrap_west and zi > za + 0.1
+        cover = thick / math.hypot(1.0, slope)
+        spacing = {"concept": 1.8, "standard": 1.05, "presentation": 0.72}[self.detail]
+        low, high = y_eave + thick, y_top + thick
+        planes = [(side, [(side * ox, low, za if mitred else zi), (side * ox, low, zb),
+                          (side * ix, high, zb), (side * ix, high, zi)]) for side in (-1, 1)]
+        if mitred:
+            planes.append((0, [(-ox, low, za), (ox, low, za), (ix, high, zi), (-ix, high, zi)]))
+        for side, corners in planes:
+            self.roof_plane(role, corners, thickness=cover, course=self.COURSE[self.detail],
+                            piece=self.PIECE[self.detail], rafter="rafter", spacing=spacing, section=(0.13, 0.16),
+                            construction="tarred wood shingles", slope=round(slope, 3), roof_tier=tier,
+                            side={-1: "left", 0: "west", 1: "right"}[side])
         return slope
 
     # ----------------------------------------------------------- stave church
@@ -493,7 +511,8 @@ class StaveBuilder(Composer):
         self.slab("podium_paving", -choir_hx + 0.50, choir_hx - 0.50, z_choir0, z_apse,
                   y_sill - 0.18, y_sill, 1.2)
         self.ring("stone_sill", 0.0, z_apse, apse_r + 0.12, 0.45, 0.0, y_sill, arc=(0.0, math.pi))
-        self.lathe("podium_paving", 0.0, z_apse, [(0.0, apse_r - 0.28), (y_sill, apse_r - 0.28)], sides=12)
+        self.frustum("podium_paving", 0.0, z_apse, 0.0, y_sill, apse_r - 0.28, apse_r - 0.28, sides=12,
+                     rise=max(y_sill, 0.1), construction="granite paving flags")
 
         # Entrance steps at the west portal laid as discrete granite blocks.
         for j in range(steps):
@@ -567,8 +586,9 @@ class StaveBuilder(Composer):
                         y_nave_eave - 0.26, y_nave_eave + 0.06, nave_z0 - 0.15, nave_z1 + 0.15,
                         construction="nave wall plate")
         # Inner west doorway into the nave.
-        self.member("door", -0.72, 0.72, y_floor, min(y_floor + 2.35, y_gal_eave - 0.1),
-                    aisle_z0 - 0.04, aisle_z0 + wt + 0.04, construction="iron-bound timber door")
+        for leaf, (xa, xb) in enumerate(((-0.72, 0.0), (0.0, 0.72))):         # a pair of boarded leaves
+            self.member("door", xa, xb, y_floor, min(y_floor + 2.35, y_gal_eave - 0.1),
+                        aisle_z0 - 0.02, aisle_z0 + wt + 0.02, construction="iron-bound timber door", leaf=leaf)
 
         nave_roof_slope = self.gable_roof(
             "nave_roof", nave_hx, nave_z0, nave_z1, y_nave_eave, y_nave_ridge,
@@ -610,14 +630,15 @@ class StaveBuilder(Composer):
                     pts.append((apse_r * math.cos(a), y, z_apse + apse_r * math.sin(a)))
                     pts.append(((apse_r - 0.24) * math.cos(a), y, z_apse + (apse_r - 0.24) * math.sin(a)))
             self.mesh("apse_plank", hull(pts), construction="vertical stave apse", segment=i)
-        self.frustum("apse_roof", 0.0, z_apse, y_apse_eave - 0.06, y_apse_peak,
-                     apse_r + 0.30, 0.12, sides=12, rise=1.6, construction="tarred wood shingles", roof_tier="apse")
+        self.shingle_cone("apse_roof", 0.0, z_apse, y_apse_eave - 0.06, y_apse_peak,
+                          apse_r + 0.30, 0.12, sides=12, construction="tarred wood shingles", roof_tier="apse")
         # Small conical turret crowning the apse peak.
         apse_tur_h = clamp(0.11 * self.h, 1.2, 2.2)
         self.drum("turret_panel", 0.0, z_apse, y_apse_peak - 0.25, y_apse_peak + apse_tur_h * 0.42,
-                  0.42, 0.38, sides=8, construction="stave apse turret")
-        self.frustum("apse_roof", 0.0, z_apse, y_apse_peak + apse_tur_h * 0.38, y_apse_peak + apse_tur_h,
-                     0.56, 0.05, sides=8, rise=1.6, construction="tarred wood shingles", roof_tier="apse_turret")
+                  0.34, 0.31, sides=8, construction="stave apse turret")      # one turned post
+        self.shingle_cone("apse_roof", 0.0, z_apse, y_apse_peak + apse_tur_h * 0.38, y_apse_peak + apse_tur_h,
+                          0.56, 0.05, sides=8, thick=0.05, construction="tarred wood shingles",
+                          roof_tier="apse_turret")
 
         # 7. Multi-tiered ridge turret (takrytter) and spire crowning the nave ridge.
         z_turret = (nave_z0 + nave_z1) / 2.0
@@ -647,8 +668,12 @@ class StaveBuilder(Composer):
 
         # Saddle embedded into the nave roof so the turret connects solidly to the ridge.
         y_cur = y_ridge - 0.55
-        self.member("turret_panel", cx - base_half, cx + base_half, y_cur, y_ridge + 0.15,
-                    cz - base_half, cz + base_half, construction="takrytter saddle", turret_tier=0)
+        sleepers = max(2, int(math.ceil(2 * base_half / 0.6 - 1e-9)))    # sleeper beams laid across the ridge
+        for k in range(sleepers):
+            self.member("turret_panel", cx - base_half, cx + base_half, y_cur, y_ridge + 0.15,
+                        cz - base_half + 2 * base_half * k / sleepers,
+                        cz - base_half + 2 * base_half * (k + 1) / sleepers,
+                        construction="takrytter saddle", turret_tier=0, sleeper=k)
         y_cur = y_ridge + 0.10
 
         half = base_half
@@ -661,27 +686,25 @@ class StaveBuilder(Composer):
                     self.stave_cylinder("turret_post", cx + sx * (half - 0.08), cz + sz * (half - 0.08),
                                         y_cur, y_next, 0.085, turret_tier=k + 1)
             wt = 0.14
-            self.member("turret_panel", cx - half, cx + half, y_cur, y_next, cz - half, cz - half + wt,
-                        construction="takrytter timber shaft", turret_tier=k + 1)
-            self.member("turret_panel", cx - half, cx + half, y_cur, y_next, cz + half - wt, cz + half,
-                        construction="takrytter timber shaft", turret_tier=k + 1)
-            self.member("turret_panel", cx - half, cx - half + wt, y_cur, y_next, cz - half, cz + half,
-                        construction="takrytter timber shaft", turret_tier=k + 1)
-            self.member("turret_panel", cx + half - wt, cx + half, y_cur, y_next, cz - half, cz + half,
-                        construction="takrytter timber shaft", turret_tier=k + 1)
+            for axis, cross in (("x", cz - half + wt / 2), ("x", cz + half - wt / 2)):
+                self.plank_run("turret_panel", axis, cx - half, cx + half, cross, wt, y_cur, y_next,
+                               construction="takrytter timber shaft", turret_tier=k + 1)
+            for cross in (cx - half + wt / 2, cx + half - wt / 2):
+                self.plank_run("turret_panel", "z", cz - half + wt, cz + half - wt, cross, wt, y_cur, y_next,
+                               construction="takrytter timber shaft", turret_tier=k + 1)
             # Steep pyramidal skirt roof capping each tier.
             next_half = half * 0.72
             skirt_h = clamp(th * 0.55, 0.35, 0.95)
-            self.frustum("turret_roof", cx, cz, y_next - 0.08, y_next + skirt_h,
-                         half * 1.48, next_half * 1.38, sides=4, rot=math.pi / 4, rise=1.6,
-                         construction="tarred wood shingles", turret_tier=k + 1)
+            self.shingle_cone("turret_roof", cx, cz, y_next - 0.08, y_next + skirt_h,
+                              half * 1.48, next_half * 1.38, sides=4, rot=math.pi / 4,
+                              construction="tarred wood shingles", turret_tier=k + 1)
             y_cur = y_next + skirt_h * 0.55
             half = next_half
 
         # Tall slender shingled spire.
         y_spire_top = y_top - finial_h
-        self.frustum("spire", cx, cz, y_cur - 0.08, y_spire_top,
-                     half * 1.42, 0.06, sides=8, rise=2.0, construction="tarred wood shingles", roof_tier="spire")
+        self.shingle_cone("spire", cx, cz, y_cur - 0.08, y_spire_top,
+                          half * 1.42, 0.06, sides=8, construction="tarred wood shingles", roof_tier="spire")
         # Wrought-iron cross / weathervane finial reaching exactly y_top.
         self.member("spire_finial", cx - 0.045, cx + 0.045, y_spire_top - 0.12, y_top, cz - 0.045, cz + 0.045,
                     construction="wrought-iron spire cross")
@@ -742,7 +765,7 @@ class StaveBuilder(Composer):
         run_x = upper_hx + over_x
         if (y_ridge - y_eave) / max(run_x, 0.4) < 0.98:
             needed = run_x * 1.02
-            y_eave = max(y_floor1 + 3.2, y_ridge - needed)
+            y_eave = max(y_floor1 + 2.9, y_ridge - needed)
             y_floor2 = y_floor1 + (y_eave - y_floor1) * 0.52
 
         # 1. Coursed granite plinth (with core) + stabbe piers if stabbur.
@@ -776,9 +799,12 @@ class StaveBuilder(Composer):
                        construction="vertical stave plank", face="front")
         self.member("door", -door_hw, door_hw, y_floor1, min(y_floor1 + 2.1, y_floor2 - 0.25),
                     base_z0 + 0.02, base_z0 + wt - 0.02, construction="iron-bound timber door")
-        self.member("portal_frame", -door_hw - 0.14, door_hw + 0.14,
-                    min(y_floor1 + 2.05, y_floor2 - 0.30), y_floor2, base_z0 - 0.05, base_z0 + wt + 0.05,
-                    construction="carved oak portal lintel")
+        head = min(y_floor1 + 2.05, y_floor2 - 0.30)
+        timbers = max(1, int(math.ceil((y_floor2 - head) / 0.6 - 1e-9)))     # stacked lintel timbers
+        for k in range(timbers):
+            self.member("portal_frame", -door_hw - 0.14, door_hw + 0.14,
+                        head + (y_floor2 - head) * k / timbers, head + (y_floor2 - head) * (k + 1) / timbers,
+                        base_z0 - 0.05, base_z0 + wt + 0.05, construction="carved oak portal lintel", timber=k)
         for sx in (-1, 1):
             for sz in (base_z0 + 0.12, (base_z0 + base_z1) / 2, base_z1 - 0.12):
                 self.stave_cylinder("nave_stave", sx * (base_hx - 0.12), sz, y_floor1, y_floor2, 0.19)
@@ -892,10 +918,17 @@ def rule_checks(document, form):
     roofs = [p for p in placements if p.role in {"nave_roof", "aisle_roof", "gallery_roof", "choir_roof"}]
     shallow = []
     for p in roofs:
-        # West lean-to roofs slope along Z; side and gable roofs slope along X.
-        dx, dy, dz = p.dimensions
-        run = dz if p.parameters.get("side") == "west" else dx
-        if run > 0.4 and (dy - 0.30) / run < 0.72:
+        # The pitch of a course is the tilt of its own face, whichever way the slope runs.
+        vertices = (p.parameters or {}).get("vertices")
+        if vertices is None:
+            continue
+        points = np.asarray(vertices, dtype=float) * np.asarray(p.dimensions, dtype=float)
+        points = points - points.mean(axis=0)
+        _, spans, axes = np.linalg.svd(points, full_matrices=False)
+        if spans[1] < 3 * spans[2]:                # a sliver at a hip: too small to have a face
+            continue
+        plumb = abs(float(axes[2][1]))
+        if math.sqrt(max(0.0, 1.0 - plumb * plumb)) < 0.72 * plumb:
             shallow.append(p.id)
     checks.append(("steep_gable_roofs", bool(roofs) and not shallow,
                    "All shingled roof slopes hold a steep Nordic snow-shedding pitch.",

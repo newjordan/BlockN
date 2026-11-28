@@ -271,8 +271,10 @@ class StructuralCheckTests(ProductPhysicalTestCase):
 
     def test_over_utilisation_is_reported_without_failing_the_build(self):
         weak = _placement("mud", "mud-brick", (0.0, 0.1, 0.0), (0.5, 0.2, 0.5))
-        burden = _placement("load", "granite", (0.0, 10.2, 0.0), (0.4, 20.0, 0.4))
-        result = rebuild(_document(weak, burden))
+        # The burden is a pier of ten granite drums, each a stone a gang can set.
+        burden = [_placement(f"load-{i}", "granite", (0.0, 1.2 + 2.0 * i, 0.0), (0.4, 2.0, 0.4))
+                  for i in range(10)]
+        result = rebuild(_document(weak, *burden))
         self.assertEqual(result.quality.status, "warning")
         checks = {check.code: check for check in result.quality.checks}
         structure = checks["structure.vertical_load"]

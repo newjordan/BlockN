@@ -27,7 +27,7 @@ KINDS = {
     "pilaster": "pier", "buttress": "pier",
     "window_arch": "arch", "door_arch": "arch", "gate_arch": "arch",
     "corbel": "entablature", "wall_walk": "slab", "parapet": "wall", "merlon": "wall",
-    "keep_roof": "roof", "turret_roof": "roof", "tower_roof": "roof",
+    "keep_roof": "roof", "turret_roof": "roof", "tower_roof": "roof", "roof_rafter": "beam",
     "turret_deck": "slab", "tower_deck": "slab",
     "floor_joist": "beam", "floor_boards": "slab",
     "forebuilding": "wall", "stair": "circulation", "bridge": "circulation",
@@ -59,7 +59,7 @@ PALETTE = {
     "core_fill": (132, 124, 110, 255), "plinth": STONE_DARK, "corbel": STONE_DARK, "motte": (96, 112, 72, 255),
     "roof": (86, 92, 104, 255), "portcullis": (60, 56, 52, 255), "mast": (120, 86, 58, 255),
     "bridge": (120, 86, 58, 255), "banner": (170, 30, 36, 255),
-    "floor_joist": (120, 86, 58, 255), "floor_boards": (150, 112, 76, 255),
+    "floor_joist": (120, 86, 58, 255), "floor_boards": (150, 112, 76, 255), "roof_rafter": (120, 86, 58, 255),
 }
 # Norman work: limestone ashlar facings over a flint-and-mortar rubble core,
 # oak floors, stairs and drawbridges, lead on the boarded keep roofs, slated
@@ -73,7 +73,7 @@ SUBSTANCES = {
     "pilaster": "limestone", "buttress": "limestone",
     "window_arch": "limestone", "door_arch": "limestone", "gate_arch": "limestone",
     "corbel": "limestone", "wall_walk": "limestone", "parapet": "limestone", "merlon": "limestone",
-    "keep_roof": "lead-sheet", "turret_roof": "cedar", "tower_roof": "slate",
+    "keep_roof": "lead-sheet", "turret_roof": "cedar", "tower_roof": "slate", "roof_rafter": "oak",
     "turret_deck": "limestone", "tower_deck": "limestone",
     "floor_joist": "oak", "floor_boards": "oak",
     "forebuilding": "limestone", "stair": "limestone", "bridge": "oak",
@@ -85,8 +85,32 @@ DEFAULT_SUBSTANCE = "limestone"
 FRONT = -math.pi / 2          # the angle that faces -Z
 
 
+def stick(foot, head, width, depth, drop=0.0):
+    """One straight timber from ``foot`` to ``head``; its top edge lies ``drop`` below the line between them."""
+    side = [head[2] - foot[2], 0.0, foot[0] - head[0]]          # level, and square to the timber
+    length = math.hypot(side[0], side[2])
+    side = [v / length * width / 2 for v in side]
+    return hull([(q[0] + k * side[0], q[1] - drop - low, q[2] + k * side[2])
+                 for q in (foot, head) for k in (-1, 1) for low in (0.0, depth)])
+
+
 class Castle(Composer):
     PALETTE = PALETTE
+
+    def cone_roof(self, role, cx, cz, y0, y1, radius, sides, rot=0.0, thickness=.05, course=.6, piece=2.4,
+                  spacing=1.1, **params):
+        """A timber cone and its covering: a hip rafter up every arris, jack rafters on the
+        wide facets, and the slates, shingles or lead laid over them in courses."""
+        drop = thickness * math.hypot(1.0, (y1 - y0) / (radius * math.cos(math.pi / sides)))
+        chord = 2 * radius * math.sin(math.pi / sides)
+        apex = (cx, y1, cz)
+        for i in range(sides):
+            a0, a1 = rot + TAU * i / sides, rot + TAU * (i + 1) / sides
+            low = [(cx + radius * math.cos(a), y0, cz + radius * math.sin(a)) for a in (a0, a1)]
+            self.mesh("roof_rafter", stick(low[0], apex, .12, .16, drop), construction="oak hip rafter", hip=i)
+            self.roof_plane(role, low + [apex], thickness=thickness, course=course, piece=piece,
+                            rafter="roof_rafter" if chord > 2 * spacing else None, spacing=spacing,
+                            section=(.1, .14), facet=i, **params)
     T = 0.5                   # ashlar facing skin
     PARAPET = 0.45
 
@@ -318,8 +342,8 @@ class Castle(Composer):
                 self.shell("corner_turret", x0, x1, z0, z1, yw, yt, t, openings)
                 self.ashlar("turret_deck", ((x0 + x1) / 2, yt - .125, (z0 + z1) / 2), (s - 2 * t, .25, s - 2 * t))
                 if capped:
-                    self.frustum("turret_roof", (x0 + x1) / 2, (z0 + z1) / 2, yt, yt + 1.1 * s, s * .72, 0,
-                                 sides=8, rot=math.pi / 8, construction="shingled timber cap")
+                    self.cone_roof("turret_roof", (x0 + x1) / 2, (z0 + z1) / 2, yt, yt + 1.1 * s, s * .72,
+                                   sides=8, rot=math.pi / 8, course=.5, construction="shingled timber cap")
                 else:
                     self.battlement(x0, x1, z0, z1, yt, .75, .9, .55)
 
@@ -778,8 +802,8 @@ class Castle(Composer):
         if self.player is not None and getattr(self, "roof_hatch", None):
             self.hatched_roof(r - thick, eave, ridge)
         else:
-            self.frustum("keep_roof", 0, 0, eave, ridge, r - thick, 0, sides=12, rise=(ridge - eave) / 2,
-                         construction="lead on oak boarding, below the wall-walk")
+            self.cone_roof("keep_roof", 0, 0, eave, ridge, r - thick, sides=12, thickness=.06, course=1.,
+                           construction="lead on oak boarding, below the wall-walk")
         # A straight stair stops short of the door; a timber bridge closes the gap.
         steps = int(math.ceil(f1 / .2))
         landing = -(r + p + 1.2)
@@ -788,7 +812,11 @@ class Castle(Composer):
             self.ashlar("stair", (0, (j + 1) * f1 / steps / 2, landing - (steps - j - .5) * tread),
                         (self.passage(1.6), (j + 1) * f1 / steps, tread))
         deck = self.passage(1.6) / 2
-        self.member("bridge", -deck, deck, f1 - .2, f1, landing, -(r - t), construction="oak drawbridge")
+        far = -(r - t)
+        planks = max(2, int(math.ceil((far - landing) / .45 - 1e-9)))   # the drawbridge deck: planks laid across
+        for k in range(planks):
+            self.member("bridge", -deck, deck, f1 - .2, f1, landing + (far - landing) * k / planks,
+                        landing + (far - landing) * (k + 1) / planks, construction="oak drawbridge", plank=k)
         self.banner((r + proj / 2) * math.cos(spurs[2]), (r + proj / 2) * math.sin(spurs[2]), top)
         low, high = extent(self.placements[start:])
         self.shift(start, 0, -(low[2] + high[2]) / 2)
@@ -816,6 +844,7 @@ class Castle(Composer):
                     if eave < y1 + room and roof(math.hypot(x, z)) > y1 - .1:
                         samples.append((x, z))
         host = self.host("keep_roof")
+        sheet = .06
         bands = max(2, int(math.ceil(edge / .8)))
         for b in range(bands):
             ra, rb = edge * b / bands, edge * (b + 1) / bands
@@ -828,10 +857,22 @@ class Castle(Composer):
                 size = max(math.hypot(c[0] - mx, c[1] - mz) for c in corners)
                 if any(math.hypot(x - mx, z - mz) < size + margin for x, z in samples):
                     continue
-                points = [(x, y, z) for rho, (x, z) in zip((ra, ra, rb, rb), corners)
-                          for y in (eave, roof(rho))]
+                points = [(x, roof(rho) - low, z) for rho, (x, z) in zip((ra, ra, rb, rb), corners)
+                          for low in (0., sheet)]
                 self.mesh("keep_roof", hull(points), course=b, host_id=host,
                           construction="lead on oak boarding, below the wall-walk")
+        # Rafters run up to the apex; one that would cross the hatch stops at a trimmer short of it.
+        for k in range(12):
+            a = TAU * k / 12
+            reach = [rho for rho in (edge * j / 24 for j in range(25))
+                     if any(math.hypot(x - rho * math.cos(a), z - rho * math.sin(a)) < margin + .2
+                            for x, z in samples)]
+            inner = max(reach) + .1 if reach else 0.
+            if edge - inner > .6:
+                self.mesh("roof_rafter", stick((edge * math.cos(a), eave, edge * math.sin(a)),
+                                               (inner * math.cos(a), roof(inner), inner * math.sin(a)),
+                                               .12, .16, sheet * math.hypot(1., (ridge - eave) / edge)),
+                          construction="oak roof rafter", hip=k)
 
     # ------------------------------------------------------------- parts
     def walk_rings(self, cx, cz, outer, inner, y, gaps):
@@ -920,8 +961,8 @@ class Castle(Composer):
         self.ring("mural_tower", cx, cz, radius, t, foot, top, gaps, grade=grade)
         self.ring("corbel", cx, cz, radius * 1.14, radius * .14 + t, top, top + .35, grade=grade)
         eave, tip = radius * 1.34, top + .35 + 1.5 * radius + .4
-        self.frustum("tower_roof", cx, cz, top + .35, tip, eave, 0, sides=12, rot=turn,
-                     construction="slated timber cone")
+        self.cone_roof("tower_roof", cx, cz, top + .35, tip, eave, sides=12, rot=turn,
+                       construction="slated timber cone")
         if banner and self.rng.random() < .55:
             self.banner(cx, cz, tip)
 

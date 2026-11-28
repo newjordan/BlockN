@@ -66,6 +66,8 @@ class Gadang(Composer):
         "entry_tread": (151, 106, 64, 255),
     }
     TIMBER_KINDS = frozenset({"column", "beam"})
+    LOG = 12.                   # the longest girder one log gives, metres
+    COURSE = (2.0, 3.2)         # house width and depth covered by one roof course: sets how finely the covering is cut
 
     def compose(self):
         for name, value in zip(("width", "height", "depth"), (self.w, self.h, self.d)):
@@ -109,9 +111,18 @@ class Gadang(Composer):
                 s = side * .12
                 profile = [(s, .47), (t, self.floor - .57), (t, self.floor - .38), (s, .66)]
                 self.mesh("underfloor_brace", oriented_profile(profile, .16, "z", 0., x), bent=i)
+        # No tree gives a girder the length of the house: each run is scarfed mid-bay from shorter logs.
+        low, high = -self.x - .15, self.x + .15
+        mids = [(a + b) / 2 for a, b in zip(xs, xs[1:])]
+        def longest(cuts):
+            return max(b - a for a, b in zip([low, *cuts], [*cuts, high]))
+        cuts = next((min(sets, key=longest) for count in range(len(mids) + 1)
+                     if (sets := [c for c in itertools.combinations(mids, count) if longest(c) <= self.LOG])),
+                    tuple(mids))
         for row, z in enumerate((-self.z, 0., self.z)):
-            self.member("floor_girder", -self.x - .15, self.x + .15, self.floor - .36, self.floor - .21,
-                        z - .125, z + .125, row=row)
+            for length, (a, b) in enumerate(zip([low, *cuts], [*cuts, high])):
+                self.member("floor_girder", a, b, self.floor - .36, self.floor - .21,
+                            z - .125, z + .125, row=row, length=length)
 
     def deck(self):
         x, z, top = self.x + .16, self.z + .13, self.floor
@@ -212,6 +223,9 @@ class Gadang(Composer):
     def roof(self):
         # Coverings use edge-matched patches, not flat bounding-box roofs.
         steps, slopes = {"concept": (8, 5), "standard": (12, 8), "presentation": (18, 11)}[self.detail]
+        # The covering is palm fibre laid in courses: no patch may outgrow one course of bundles.
+        steps = max(steps, math.ceil(self.w / self.COURSE[0]))
+        slopes = max(slopes, math.ceil(self.d / self.COURSE[1]))
         for i, peak in enumerate(PEAKS):
             end = -1 if i % 2 == 0 else 1
             center = end * self.w * .227
@@ -302,13 +316,17 @@ def rule_checks(document, form):
     for part in document.placements:
         roles[part.role].append(part)
     pads = {(p.parameters.get("bent"), p.parameters.get("row")): p for p in roles["padstone"]}
-    girders = {p.parameters.get("row"): p for p in roles["floor_girder"]}
+    girders = defaultdict(list)
+    for p in roles["floor_girder"]:
+        girders[p.parameters.get("row")].append(p)
     posts = roles["floor_post"]
-    members = {p.id: p for p in (*posts, *pads.values(), *girders.values())}
+    members = {p.id: p for p in (*posts, *pads.values(), *roles["floor_girder"])}
     bad = []
     for p in posts:
         key = p.parameters.get("bent"), p.parameters.get("row")
-        foot, head = pads.get(key), girders.get(key[1])
+        foot = pads.get(key)
+        # The length of the scarfed girder run that passes over this post.
+        head = next((g for g in girders[key[1]] if bound(g, 0, -1) - TOL <= p.position[0] <= bound(g, 0, 1) + TOL), None)
         if (not foot or not head or not Bearing(p.id, foot.id, 1.).holds(members)
                 or not Bearing(head.id, p.id, 1.).holds(members) or abs(bound(foot, 1, -1)) > TOL
                 or any(abs(p.position[a] - foot.position[a]) > TOL or p.dimensions[a] > foot.dimensions[a] + TOL

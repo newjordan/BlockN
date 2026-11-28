@@ -141,7 +141,11 @@ class Pagoda(Composer):
         for bay, (a, b) in enumerate(zip(marks, marks[1:])):
             x0, x1 = a + r, b - r
             role = "door" if bay == 1 else "panel"
-            self.member(role, x0, x1, sill, head - .34, -c - .04, -c + .04, storey=k)
+            # A doorway is closed by hinged board leaves (itakarado), not by one sheet across the bay.
+            leaves = max(2, 2 * math.ceil((x1 - x0) / 2.4 - 1e-9)) if role == "door" else 1
+            for leaf in range(leaves):
+                self.member(role, x0 + (x1 - x0) * leaf / leaves, x0 + (x1 - x0) * (leaf + 1) / leaves,
+                            sill, head - .34, -c - .04, -c + .04, storey=k, leaf=leaf)
             if bay != 1 and k == 0:
                 bars = 7
                 for j in range(bars):

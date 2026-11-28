@@ -635,6 +635,82 @@ class Composer:
                     self.mesh(role, mesh, host_id=host, **params)
         return host
 
+    def roof_plane(self, role, corners, thickness=.06, course=.45, piece=2.4, rafter=None,
+                   spacing=.9, section=(.12, .2), **params):
+        """One flat roof plane made the way a roof is made: rafters, then a covering laid in courses.
+
+        ``corners`` are the outer face of the plane, three or four points in
+        order. The covering (boards, shingles, tiles, sheets) lies just under
+        that face in courses that run along the eave, each cut into pieces no
+        longer than ``piece``. With a ``rafter`` role, rafters of ``section``
+        (width, depth) run up the slope under the covering at ``spacing``.
+        Nothing is laid outside the corners, so the plane keeps its outline.
+        """
+        points = np.asarray(corners, dtype=float)
+        normal = np.cross(points[1] - points[0], points[2] - points[0])
+        normal /= np.linalg.norm(normal)
+        if normal[1] < 0:
+            normal = -normal
+        along = np.cross(normal, (0., 1., 0.))              # level: the direction the eave runs
+        if np.linalg.norm(along) < 1e-9:
+            along = points[1] - points[0]
+        along /= np.linalg.norm(along)
+        up = np.cross(along, normal)                        # up the slope
+        if up[1] < 0:
+            up, along = -up, -along
+        flat = [(float(q @ along), float(q @ up)) for q in points - points[0]]
+
+        def clip(polygon, axis, low, high):
+            for bound, keep in ((low, 1.), (high, -1.)):
+                out = []
+                for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+                    da, db = keep * (a[axis] - bound), keep * (b[axis] - bound)
+                    if da >= -1e-9:
+                        out.append(a)
+                    if (da > 1e-9 and db < -1e-9) or (da < -1e-9 and db > 1e-9):
+                        t = da / (da - db)
+                        out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+                polygon = out
+                if len(polygon) < 3:
+                    return []
+            return polygon
+
+        def area(polygon):
+            return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(polygon, polygon[1:] + polygon[:1]))) / 2
+
+        def solid(piece_role, polygon, top, bottom, host, **extra):
+            if len(polygon) < 3 or area(polygon) < 4e-4:
+                return
+            ring = [points[0] + u * along + v * up for u, v in polygon]
+            self.mesh(piece_role, hull([q - normal * depth for q in ring for depth in (top, bottom)]),
+                      host_id=host, **extra, **params)
+
+        def spans(low, high, size):
+            count = max(1, int(math.ceil((high - low) / size - 1e-9)))
+            return [(low + (high - low) * k / count, low + (high - low) * (k + 1) / count) for k in range(count)]
+
+        (u0, u1), (v0, v1) = ((min(q[i] for q in flat), max(q[i] for q in flat)) for i in (0, 1))
+        host = self.host(role)
+        for j, (va, vb) in enumerate(spans(v0, v1, course)):
+            strip = clip(flat, 1, va, vb)
+            if not strip:
+                continue
+            sa, sb = min(q[0] for q in strip), max(q[0] for q in strip)
+            for ua, ub in spans(sa, sb, piece):
+                solid(role, clip(strip, 0, ua, ub), 0., thickness, host, course=j, unit="roof_course")
+        if rafter:
+            width, depth = section
+            count = max(1, int(math.ceil((u1 - u0) / spacing - 1e-9)))
+            frame = self.host(rafter)
+            for k in range(count + 1):
+                centre = min(max(u0 + (u1 - u0) * k / count, u0 + width / 2), u1 - width / 2)
+                stick = clip(flat, 0, centre - width / 2, centre + width / 2)
+                if not stick:
+                    continue
+                for va, vb in spans(min(q[1] for q in stick), max(q[1] for q in stick), 12.):
+                    solid(rafter, clip(stick, 1, va, vb), thickness, thickness + depth, frame, unit="rafter")
+        return host
+
     def member(self, role, x0, x1, y0, y1, z0, z1, block_type="CUBE", **params):
         """A single axis-aligned member given by its corners (timber, slabs)."""
         return self.add(role, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
@@ -723,6 +799,7 @@ def shear_y(axis_index, origin, slope):
 # ---------------------------------------------------------------- quality
 def historic_checks(document):
     """Checks that hold from the geometry alone, after metadata is stripped."""
+    from .members import member_checks
     from .quality import _check, _envelope_connectivity_checks
     found = style_for(document.request.product)
     if found is None:
@@ -739,6 +816,7 @@ def historic_checks(document):
     checks.append(_check(f"{domain}.member_semantics", not invalid,
                          "Every member has a recognized role and matching coarse kind.",
                          "Member semantics are inconsistent.", primitive_ids=invalid))
+    checks.extend(member_checks(document, module))
     for code, ok, passed, failed, ids in module.rule_checks(document, form):
         checks.append(_check(f"{domain}.{code}", ok, passed, failed, primitive_ids=ids))
     return checks

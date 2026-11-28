@@ -55,6 +55,23 @@ OUT, RISE = .4, .5  # tread and rise of a plinth step
 ROOF, RELIEF = .6, .25
 TRENCH = 2.0        # the least clear trench between church and pit face
 HEWN = "living rock monolith"
+# Nothing here is built. The pit is dug and the church is what the masons left standing, so no
+# part was ever a separate piece: each role is a region of one mass of tuff, named by what was cut.
+MASSIVE = {
+    "bedrock": "the undisturbed rock around the pit",
+    "pit_floor": "the floor of the pit, dressed where the digging stopped",
+    "stair_step": "the stair down into the pit, cut as treads in the rock of the trench",
+    "tunnel_lintel": "rock left in place over the entrance trench",
+    "plinth_step": "the stepped base of the church, left when the trench was dug round it",
+    "entry_step": "door steps cut from the plinth",
+    "hewn_band": "the church wall, left standing in bands between the cut openings",
+    "blind_panel": "a recess face cut into the wall",
+    "window_frame": "window tracery pierced through the wall",
+    "pillar": "an interior pillar left standing when the nave was hollowed out",
+    "colonnade_pier": "an outer pier left standing when the ambulatory was cut behind it",
+    "church_roof": "the top of the block, which was the ground surface before the dig",
+    "roof_relief": "crosses and arcades carved in relief on the roof",
+}
 
 
 def cross_pieces(length, half):

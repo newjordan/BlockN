@@ -33,10 +33,11 @@ PERIOD = "17th century, the Potala of the Fifth Dalai Lama and the dzongs of Zha
 VARIANTS = ("potala", "dzong")
 KINDS = {
     "core_fill": "core", "base_wall": "wall", "terrace_paving": "slab",
-    "stair_step": "circulation", "stair_landing": "slab",
+    "stair_step": "circulation", "stair_bed": "circulation", "stair_landing": "slab",
     "wing_wall": "wall", "palace_wall": "wall", "frieze": "ornament", "parapet": "wall", "roof_deck": "roof",
     "window_frame": "ornament", "portal_frame": "ornament", "portal_lintel": "entablature",
-    "range_roof": "roof", "gallery_post": "column", "gallery_beam": "beam", "pavilion": "ornament", "pavilion_roof": "roof", "banner": "ornament",
+    "range_roof": "roof", "range_rafter": "beam", "pavilion_post": "column", "pavilion_beam": "beam",
+    "pavilion_rafter": "beam", "gallery_post": "column", "gallery_beam": "beam", "pavilion": "ornament", "pavilion_roof": "roof", "banner": "ornament",
     "finial": "ornament",
 }
 REQUIRED = {"core_fill", "base_wall", "terrace_paving", "stair_step", "wing_wall", "palace_wall", "frieze",
@@ -52,7 +53,8 @@ FORMS = {PRODUCT: form(
     openings="timber-lintelled windows in black trapezoid surrounds; the lowest storey is blind")}
 DEFAULT_SUBSTANCE = "granite"
 SUBSTANCES = {"frieze": "painted-timber", "window_frame": "painted-timber", "portal_frame": "painted-timber",
-              "portal_lintel": "softwood", "roof_deck": "earth-fill", "range_roof": "softwood",
+              "portal_lintel": "softwood", "roof_deck": "earth-fill", "range_roof": "softwood", "range_rafter": "softwood",
+              "pavilion_post": "painted-timber", "pavilion_beam": "painted-timber", "pavilion_rafter": "softwood",
               "gallery_post": "softwood", "gallery_beam": "softwood",
               "pavilion": "painted-timber", "pavilion_roof": "copper-sheet", "banner": "copper-sheet",
               "finial": "copper-sheet"}
@@ -65,6 +67,9 @@ WALLS = ("wing_wall", "palace_wall")
 class Palace(Poem):
     PALETTE = {"core": (150, 140, 128, 255), "base_wall": (226, 221, 208, 255),
                "terrace_paving": (188, 180, 166, 255), "stair_step": (206, 200, 188, 255),
+               "stair_bed": (200, 194, 182, 255), "range_rafter": (112, 66, 40, 255),
+               "pavilion_post": (132, 44, 36, 255), "pavilion_beam": (112, 66, 40, 255),
+               "pavilion_rafter": (112, 66, 40, 255),
                "stair_landing": (200, 194, 182, 255), "wing_wall": (238, 234, 224, 255),
                "palace_wall": (142, 42, 38, 255), "frieze": (84, 26, 30, 255), "parapet": (232, 226, 212, 255),
                "roof_deck": (176, 160, 138, 255), "window_frame": (26, 22, 20, 255),
@@ -86,13 +91,20 @@ class Palace(Poem):
         front = -d / 2 + (2 * lane if zigzag else base / .75)       # foot of the base behind the stair
         hz = (d / 2 - front) / 2
         self.base_warp = taper(0, front + hz, 0, base, (w / 2 - lean) / (w / 2), (hz - lean) / hz)
-        self.podium("base_wall", -w / 2, w / 2, front, d / 2, 0, base, paving="terrace_paving",
-                    warp=self.base_warp, grade="concept")
+        skin, deck = .5, .2                                         # faced, filled in lifts, then paved
+        self.shell("base_wall", -w / 2, w / 2, front, d / 2, 0, base - deck, skin, warp=self.base_warp,
+                   grade="concept")
+        self.fill(-w / 2 + skin, w / 2 - skin, 0, base - deck, front + skin, d / 2 - skin, module=3.0, rise=1.3,
+                  warp=self.base_warp, grade="concept")
+        self.slab("terrace_paving", -w / 2, w / 2, front, d / 2, base - deck, base, module=2.4,
+                  warp=self.base_warp, grade="concept")
         if zigzag:
             self.zigzag(front, lane)
         else:
-            self.flight("stair_step", clamp(.14 * w, 4.5, 7.0), -d / 2, front, 0, base)
-            self.member("stair_landing", -2.0, 2.0, base - .3, base, front, front + lean + .3)
+            self.axial(clamp(.14 * w, 4.5, 7.0), -d / 2, front)
+            for side in (-1, 1):
+                xa, xb = sorted((0., side * 2.0))
+                self.member("stair_landing", xa, xb, base - .3, base, front, front + lean + .3)
         # The plan of everything above the base, before the walls lean.
         X = w / 2 - lean - .9
         z0, z1 = front + lean + clamp(.1 * 2 * hz, 2.0, 3.0), d / 2 - lean - .9
@@ -212,10 +224,11 @@ class Palace(Poem):
                 openings[FACES[key]] = voids.specs
             self.shell(role, x0, x1, z0, z1, ya, yb, t, openings, built, lift=lift, **tags)
         if frieze:
-            bands = ((0., .8),) if self.line("frieze") == "single" else ((0., .5), (.8, 1.3))
+            # Bundles of tamarisk twigs laid in courses, no deeper than a bundle is long.
+            bands = ((0., .4), (.4, .8)) if self.line("frieze") == "single" else ((0., .5), (.8, 1.3))
             for a, b in bands:
-                self.shell("frieze", x0, x1, z0, z1, wall_top + a, wall_top + b, t, faces=faces, **tags)
-            if len(bands) == 2:                                  # a whitewashed course parts the two bands
+                self.shell("frieze", x0, x1, z0, z1, wall_top + a, wall_top + b, .4, faces=faces, **tags)
+            if self.line("frieze") == "double":                                  # a whitewashed course parts the two bands
                 self.shell("parapet", x0, x1, z0, z1, wall_top + .5, wall_top + .8, t, faces=faces,
                            course_between="frieze", **tags)
         if parapet:
@@ -257,17 +270,29 @@ class Palace(Poem):
                 self.plate("gallery_beam", key, plan, a + .12, b - .12, y - .22, y, -.22, -.02, block=name, level=level)
 
     def pitched(self, name, x0, x1, z0, z1, eave, ridge_axis):
-        """A low timber roof over one range, laid in lengths; its eaves overhang the wall."""
+        """A low timber roof over one range: rafters, boards laid in courses, and boarded gables."""
         over, rise = .5, 1.5
         (a0, a1), (c0, c1) = ((x0, x1), (z0, z1)) if ridge_axis == "x" else ((z0, z1), (x0, x1))
         if ridge_axis == "x":
             a0, a1 = a0 - over, a1 + over
-        pieces = max(1, math.ceil((a1 - a0) / 3.2))
-        for i in range(pieces):
-            ends = (a0 + (a1 - a0) * i / pieces, a0 + (a1 - a0) * (i + 1) / pieces)
-            section = ((c0 - over, eave), (c1 + over, eave), ((c0 + c1) / 2, eave + rise))
-            points = [(a, y, c) if ridge_axis == "x" else (c, y, a) for a in ends for c, y in section]
-            self.solid("range_roof", points, block=name)
+        mid = (c0 + c1) / 2
+
+        def place(points):
+            points = [(a, y, c) if ridge_axis == "x" else (c, y, a) for a, y, c in points]
+            return self.warp(np.asarray(points, dtype=float))
+
+        for foot in (c0 - over, c1 + over):
+            self.roof_plane("range_roof", place([(a0, eave, foot), (a1, eave, foot), (a1, eave + rise, mid),
+                                                 (a0, eave + rise, mid)]),
+                            thickness=.06, course=.6, piece=3.0, rafter="range_rafter", spacing=1.2,
+                            section=(.14, .2), block=name, construction="boarded roof")
+        for end, inward in ((a0, 1), (a1, -1)):                   # the gable is boarded, just inside the verge
+            at = end + inward * .12
+            corners = [(at, eave, c0 - over + .3), (at, eave, c1 + over - .3), (at, eave + rise - .18, mid)]
+            if (inward > 0) == (ridge_axis == "x"):
+                corners.reverse()
+            self.roof_plane("range_roof", place(corners[::-1]), thickness=.08, course=.5, piece=2.4, block=name,
+                            construction="boarded gable")
 
     def crown(self, half_x, half_z):
         """What stands on the highest roof; the tip of the tallest finial is the full height."""
@@ -276,20 +301,84 @@ class Palace(Poem):
         ax, az = (half * (1 + (scale - 1) * u) - self.T for half, scale in zip((half_x, half_z), self.shrink))
         a = min(ax, az)
         if self.line("roofs") == "banners":
-            self.drum("banner", 0, cz, y, y + .86 * c, .5, sides=10, rank=0)
+            self.banner(0, cz, y, y + .86 * c, .5, rank=0)
             self.drum("finial", 0, cz, y + .86 * c, y + c, .16, .04, sides=8)
             for i, (sx, sz) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1)), 1):
-                self.drum("banner", sx * (ax - .7), cz + sz * (az - .7), y, y + .6 * c, .32, sides=10, rank=i)
+                self.banner(sx * (ax - .7), cz + sz * (az - .7), y, y + .6 * c, .32, rank=i)
             return
         spots = [(0., 1.0)] + ([(-.62 * ax, .58), (.62 * ax, .58)] if ax > 1.9 * a * .36 + 1.2 else [])
         for i, (x, scale) in enumerate(spots):
             half, tall = a * .36 * scale, c * scale
-            self.member("pavilion", x - half, x + half, y, y + .38 * tall, cz - half, cz + half, rank=i)
-            self.conic("pavilion_roof", x, cz, y + .38 * tall, y + .66 * tall, (half + .7 * scale) * math.sqrt(2),
-                       half * .6 * math.sqrt(2), sides=4, rot=math.pi / 4, rank=i, tier=0)
-            self.conic("pavilion_roof", x, cz, y + .66 * tall, y + .9 * tall, half * .75 * math.sqrt(2), .12,
-                       sides=4, rot=math.pi / 4, rank=i, tier=1)
+            self.pavilion(x, cz, half, y, y + .38 * tall, rank=i)
+            self.hipped(x, cz, y + .38 * tall, y + .66 * tall, half + .7 * scale, half * .6, rank=i, tier=0)
+            self.hipped(x, cz, y + .66 * tall, y + .9 * tall, half * .75, .12, rank=i, tier=1)
             self.drum("finial", x, cz, y + .9 * tall, y + tall, .14, .04, sides=8, rank=i)
+
+    def banner(self, x, z, y0, y1, radius, **params):
+        """A victory banner: beaten copper drums stacked on a mast, each small enough to raise by hand."""
+        drums = max(1, math.ceil((y1 - y0) / 1.1 - 1e-9))
+        for k in range(drums):
+            self.drum("banner", x, z, y0 + (y1 - y0) * k / drums, y0 + (y1 - y0) * (k + 1) / drums, radius,
+                      sides=10, drum=k, **params)
+
+    def pavilion(self, x, cz, half, y0, y1, **params):
+        """A timber pavilion: corner posts, a boarded wall between them, and a plate for the rafters."""
+        post, plate = .24, .2
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                xa, za = x + sx * half, cz + sz * half
+                self.member("pavilion_post", min(xa, xa - sx * post), max(xa, xa - sx * post), y0, y1 - plate,
+                            min(za, za - sz * post), max(za, za - sz * post), **params)
+        inner = half - post
+        boards = max(1, math.ceil(2 * inner / 1.1))
+        for k in range(boards):
+            a, b = (-inner + 2 * inner * j / boards for j in (k, k + 1))
+            for s in (-1, 1):
+                face = s * (half - .06)
+                self.member("pavilion", x + a, x + b, y0, y1 - plate, cz + face - .05, cz + face + .05,
+                            side="fb"[s > 0], **params)
+                self.member("pavilion", x + face - .05, x + face + .05, y0, y1 - plate, cz + a, cz + b,
+                            side="lr"[s > 0], **params)
+        for s in (-1, 1):
+            self.member("pavilion_beam", x - half, x + half, y1 - plate, y1, cz + s * half - (post if s > 0 else 0),
+                        cz + s * half + (post if s < 0 else 0), **params)
+            self.member("pavilion_beam", x + s * half - (post if s > 0 else 0), x + s * half + (post if s < 0 else 0),
+                        y1 - plate, y1, cz - half + post, cz + half - post, **params)
+
+    def hipped(self, x, cz, y0, y1, r0, r1, **params):
+        """One tier of a gilded hip roof: four planes of copper sheet on rafters, never a solid wedge."""
+        for k in range(4):
+            c, s = round(math.cos(math.pi / 2 * k)), round(math.sin(math.pi / 2 * k))
+            def corner(r, t, y):                                 # out along (c, s), t across it
+                return (x + c * r - s * t, y, cz + s * r + c * t)
+            self.roof_plane("pavilion_roof", [corner(r0, -r0, y0), corner(r0, r0, y0), corner(r1, r1, y1),
+                                              corner(r1, -r1, y1)],
+                            thickness=.04, course=.5, piece=2.4, rafter="pavilion_rafter", spacing=.8,
+                            section=(.1, .14), face=k, **params)
+
+    def lifts(self, role, x0, x1, z0, z1, top, warp=None, **params):
+        """A solid step as stones: the tread stone on top, bed stones in lifts beneath it."""
+        nx, nz = (max(1, math.ceil((b - a) / size - 1e-9)) for a, b, size in ((x0, x1, 1.6), (z0, z1, 3.0)))
+        ny = max(1, math.ceil(top / .95 - 1e-9))
+        for i in range(nx):
+            for k in range(nz):
+                xa, xb = (x0 + (x1 - x0) * n / nx for n in (i, i + 1))
+                za, zb = (z0 + (z1 - z0) * n / nz for n in (k, k + 1))
+                for j in range(ny):
+                    ya, yb = top * j / ny, top * (j + 1) / ny
+                    name = role if j == ny - 1 else "stair_bed"
+                    if warp is None:
+                        self.member(name, xa, xb, ya, yb, za, zb, construction="solid stair", lift=j, **params)
+                    else:
+                        points = np.array([(px, py, pz) for px in (xa, xb) for py in (ya, yb) for pz in (za, zb)])
+                        self.mesh(name, hull(warp(points)), construction="solid stair", lift=j, **params)
+
+    def axial(self, width, foot, head):
+        """A straight stair up the middle of the base, solid beneath, in stones a mason can set."""
+        steps = max(1, math.ceil(self.base / .2 - 1e-9))
+        for j in range(steps):
+            za, zb = foot + (head - foot) * j / steps, foot + (head - foot) * (j + 1) / steps
+            self.lifts("stair_step", -width / 2, width / 2, za, zb, self.base * (j + 1) / steps, step=j)
 
     def zigzag(self, front, lane):
         """Two ramped flights along the face of the base: out along the plot edge, then back to the gate."""
@@ -301,8 +390,7 @@ class Palace(Poem):
 
         def tread(x0, x1, z0, z1, top, **params):
             x0, x1 = sorted((x0, x1))
-            points = np.array([(x, y, z) for x in (x0, x1) for y in (0., top) for z in (z0, z1)])
-            self.mesh("stair_step", hull(self.base_warp(points)), construction="solid stair", **params)
+            self.lifts("stair_step", x0, x1, z0, z1, top, warp=self.base_warp, **params)
 
         for j in range(turn):                                    # the outer flight climbs to the right
             tread(-reach + 2 * reach * j / turn, -reach + 2 * reach * (j + 1) / turn, edge, mid,

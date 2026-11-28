@@ -198,7 +198,10 @@ class Kancha(Composer):
         modules = np.linspace(-half - .19, half + .19, math.ceil(2 * (half + .19) / self.roof_module) + 1)
         for a, b in zip(modules, modules[1:]):
             for left, right in ((lo - .22, ridge), (ridge, hi + .22)):
-                bands = np.linspace(left, right, 2 if self.detail == "concept" else 4)
+                # Thatch is laid in courses up the slope, each no deeper than a bundle reaches.
+                slope = math.hypot(right - left, self.h - .19 - self.eaves)
+                bands = np.linspace(left, right, max(2 if self.detail == "concept" else 4,
+                                                     math.ceil(slope / 1.25)) + 1)
                 for low, high in zip(bands, bands[1:]):
                     roof_panel("thatch", a, b, low, high, 0., .19)
 

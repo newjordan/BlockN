@@ -737,7 +737,7 @@ class Cathedral:
             # Glass stays a thin removable pane, never ashlar. Split a light
             # that is taller than a cubit so phosphor shows leads, not one
             # 2 m plate. Span may run longer so presentation stays under cap.
-            glass_h, glass_span = MAX_COURSE, MAX_STRETCHER * 2.5
+            glass_h, glass_span = MAX_COURSE, 2.8    # a canted light stays under 4 m on its own diagonal
             if (float(dims[1]) <= glass_h + 1e-6
                     and max(float(dims[0]), float(dims[2])) <= glass_span + 1e-6):
                 return self.mesh(role, mesh, **params)

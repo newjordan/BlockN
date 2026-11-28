@@ -33,7 +33,7 @@ import sys
 import numpy as np
 from .coursed import Coursed, Lights, arc_x, clip, solid
 from .historic import DETAILS, Form, TAU, clamp, hull, number, unmirrored
-from .masonry import course_target, stretcher_target
+from .masonry import MAX_STRETCHER, course_target, stretcher_target
 from .schema import ArchitectInfo
 
 ARCHITECT = ArchitectInfo("byzantine", "1.0.0", "Byzantine Architect")
@@ -56,7 +56,7 @@ FORMS = {form.name: form for form in (
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
-                "width": [9, 30], "height": [10, 52], "depth": [12, 56],
+                "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
                 "period": "Middle Byzantine, 9th to 12th century",
                 "region": "Constantinople, Macedonia and Greece",
@@ -78,7 +78,9 @@ PALETTE = {
 }
 # Brick and limestone in lime mortar; reused marble columns; lead on the dome and
 # the decks, tile on the timber roofs over the vaults; oak ties; an iron cross.
-SUBSTANCES = {"core_fill": "lime-mortar", "cell": "lime-mortar", "platform": "limestone", "floor": "marble",
+# The cores are rubble laid in lime mortar, the mortared rubble the Romans built in:
+# it bears as that mass does, not as the mortar would alone.
+SUBSTANCES = {"core_fill": "roman-concrete", "cell": "roman-concrete", "platform": "limestone", "floor": "marble",
               "column_base": "marble", "column_shaft": "marble", "capital": "marble", "pier": "limestone",
               "great_arch": "fired-clay-brick", "vault": "fired-clay-brick", "conch": "fired-clay-brick",
               "pendentive": "fired-clay-brick", "tympanum": "fired-clay-brick", "haunch": "fired-clay-brick",
@@ -127,6 +129,21 @@ class Church(Coursed):
             "bands": f"{self.brick_courses} courses of brick to {self.stone_courses} of stone",
             "wall_thickness": round(self.T, 3), "spire_tip": round(self.h, 3),
         })
+
+    def wall(self, role, axis, along, cross, length, y0, top, voids=None, **params):
+        """A coursed wall whose stones never run longer than the longest stretcher.
+
+        A short wall a little longer than one stone would be laid as a single stone on every
+        other course; it is laid as two shorter ones instead.
+        """
+        stretch = self.stretch
+        count = max(1, round(length / stretch))
+        if length / count > MAX_STRETCHER - 1e-6:
+            self.stretch = length / (count + 1)
+        try:
+            super().wall(role, axis, along, cross, length, y0, top, voids, **params)
+        finally:
+            self.stretch = stretch
 
     # ---------------------------------------------------------------- plan
     def plan(self):
@@ -203,8 +220,15 @@ class Church(Coursed):
         self.pitch_out = min(self.pitch_n, (self.ridge_n - self.y_f - 2.9) / max(.2, W / 2 - 3 * self.hb))
         self.y_xe = self.y_ne - max(.7, .25 * outer) if outer else None
         self.slope_x = (self.y_ne - .1 - self.y_xe) / outer if outer else 0.0
-        self.rs = min(.5 * self.rb, .5 * (W / 2 - T - self.c) - .25)   # a side room's apse, if its wall has room
-        self.rs = self.rs if self.rs >= .7 and not self.solid else 0.0
+        # A side room always has its apse. In a small church it shrinks to a niche a man can stand in,
+        # under a thinner arch ring, and loses its light; only the four-pier church has none.
+        room = .5 * (W / 2 - T - self.c)                  # half the clear width of a side room's east wall
+        self.ring_s = .22 if room - .25 >= .7 else .15
+        self.rs = min(.5 * self.rb, room - self.ring_s - .03)
+        if self.solid:
+            self.rs = 0.0
+        elif self.rs < .4:
+            raise ValueError(f"{name} is too narrow for the side rooms' apses; widen it or build a four-pier church")
         self.y_as = self.line(min(self.ys - .3 * r, self.y_e - .6 - self.rs))
         self.y_cw = self.y_e + .4 * a if self.five else self.y_e
         self.top_cell = self.y_cw if self.five else self.y_e
@@ -298,7 +322,7 @@ class Church(Coursed):
             lo, hi = sorted((sign * c, sign * inner))
             voids = Lights(self.y_f)
             if self.rs:
-                voids.arch(0, self.rs, self.y_f, self.y_as, .22, f"apse.{sign:+d}", "door_arch")
+                voids.arch(0, self.rs, self.y_f, self.y_as, self.ring_s, f"apse.{sign:+d}", "door_arch")
             self.wall("naos_wall", "x", (lo + hi) / 2, self.z1 - T / 2, hi - lo, self.y_f, self.top_cell, voids)
 
         # The narthex fronts: a door in the middle bay and a light in each outer one, under three gables.
@@ -400,7 +424,8 @@ class Church(Coursed):
         self.apse((0.0, self.z1), self.rb, self.ys, 3)
         if self.rs:
             for sign in (-1, 1):
-                self.apse((sign * (self.c + self.W / 2 - self.T) / 2, self.z1), self.rs, self.y_as, 1)
+                self.apse((sign * (self.c + self.W / 2 - self.T) / 2, self.z1), self.rs, self.y_as,
+                          1 if self.rs >= .7 else 0)
 
     def apse(self, centre, radius, spring, count):
         """An apse: a drum of brick with arched lights, closed by a half-dome under a skin of lead."""
@@ -511,13 +536,26 @@ class Church(Coursed):
         """The drum stands on a ledge round the square, lit by arched lights set evenly round it."""
         T = self.T
         y0, y1 = self.y_db + self.deck, self.y_dt
-        for k in range(8):                                   # the lead deck from the drum to the edge of the square
-            q0, q1 = TAU * k / 8, TAU * (k + 1) / 8
-            inner = [(self.rd * math.cos(q), self.rd * math.sin(q)) for q in (q0, q1)]
-            outer = [(self.c / max(abs(math.cos(q)), abs(math.sin(q))) * math.cos(q),
-                      self.c / max(abs(math.cos(q)), abs(math.sin(q))) * math.sin(q)) for q in (q0, q1)]
-            self.mesh("deck", hull([(x, y, z) for y in (self.y_db - .01, y0) for x, z in inner + outer]),
-                      construction="lead on timber decking", tier="drum")
+        # The lead deck from the drum to the edge of the square, laid in sheets that
+        # run out from the drum: no sheet is wider or longer than lead is cast.
+        def square(q):
+            reach = self.c / max(abs(math.cos(q)), abs(math.sin(q)))
+            return reach * math.cos(q), reach * math.sin(q)
+
+        def edge(k, s, t):
+            q = TAU * (k + s) / 8
+            (ax, az), (bx, bz) = square(TAU * k / 8), square(TAU * (k + 1) / 8)
+            ix, iz = self.rd * math.cos(q), self.rd * math.sin(q)
+            ox, oz = ax + (bx - ax) * s, az + (bz - az) * s
+            return ix + (ox - ix) * t, iz + (oz - iz) * t
+        wide = max(1, math.ceil(self.c / 1.2 - 1e-9))
+        long = max(1, math.ceil((self.c * math.sqrt(2) - self.rd) / 2.6 - 1e-9))
+        for k in range(8):
+            for i in range(wide):
+                for j in range(long):
+                    plan = [edge(k, s, t) for s in (i / wide, (i + 1) / wide) for t in (j / long, (j + 1) / long)]
+                    self.mesh("deck", hull([(x, y, z) for y in (self.y_db - .01, y0) for x, z in plan]),
+                              construction="lead on timber decking", tier="drum")
         half, ring = clamp(.21 * TAU * (self.rd + T / 2) / self.lights, .18, .5), .25
         sill = self.line(y0 + .25 * (y1 - y0))
         spring = self.line(min(y1 - .25, sill + .62 * (y1 - y0)) + half + ring) - half - ring   # the head stops on a line
@@ -529,10 +567,22 @@ class Church(Coursed):
         self.radial("cornice", (0.0, 0.0), self.rd, self.rd + T + .2, y1 - .01, y1 + self.cornice,
                     construction="cornice ring")
 
+    def cap(self, x, z, y0, y1, r0, r1, core=1.1):
+        """The cap over a dome's eye. A wide one is a centre piece with a ring of pieces round it."""
+        if r0 <= 1.2:                                    # one stone, no wider than a flag
+            self.drum("cornice", x, z, y0, y1, r0, r1, sides=12, construction="lead cap")
+            return
+        self.drum("cornice", x, z, y0, y1, core, core, sides=12, construction="lead cap")
+        for k in range(12):
+            q0, q1 = TAU * k / 12, TAU * (k + 1) / 12
+            self.mesh("cornice", hull([(x + r * math.cos(q), y, z + r * math.sin(q)) for q in (q0, q1)
+                                       for y, r in ((y0, core), (y1, core), (y0, r0), (y1, r1))]),
+                      construction="lead cap", ring=True)
+
     def finial(self, x, z, bottom, cap):
         """A lead cap over the oculus, the pomum, and the iron cross that tops the church."""
         top = self.h
-        self.drum("cornice", x, z, bottom - .02, bottom + .16, cap + .1, cap, sides=12, construction="lead cap")
+        self.cap(x, z, bottom - .02, bottom + .16, cap + .1, cap)
         base = bottom + .16
         ball = base + .45 * (top - base)
         shape = [(base, .14), (base + .12, .3), (ball - .34, .36), (ball - .18, .3), (ball - .05, .1)]
@@ -557,8 +607,7 @@ class Church(Coursed):
                     base = self.y_cw + self.deck
                     self.radial("drum", centre, rq, rq + .35, base, base + .9 * rq, lesser=True)
                     top, cap = self.dome("dome", centre, base + .9 * rq, rq + .35, .35, lesser=True)
-                    self.drum("cornice", centre[0], centre[1], top - .02, top + .12, cap + .08, cap, sides=12,
-                              construction="lead cap")
+                    self.cap(centre[0], centre[1], top - .02, top + .12, cap + .08, cap)
 
     def crown(self):
         """Everything above the capitals: the arches, their walls and pendentives, the drum, the dome and the cross."""
@@ -628,7 +677,7 @@ class Church(Coursed):
         """Tile roofs that show the cross: pitched over the arms and lower over the corner bays,
         three gables and two long slopes over the narthex, a lean-to over the outer narthex."""
         W, c, e, T = self.W, self.c, self.e, self.T
-        tile = {"concept": 1.5, "standard": 1.15, "presentation": .8}[self.detail]
+        tile = {"concept": 1.0, "standard": .9, "presentation": .8}[self.detail]    # a tile course, even on a hip
         inner = W / 2 - T
 
         def pitched(axis):

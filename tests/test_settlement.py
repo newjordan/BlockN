@@ -260,7 +260,7 @@ class SettlementGateTests(unittest.TestCase):
 
 _INFRA_ROLES = {
     "street", "kerb", "stepping_stone", "square", "plot", "garden",
-    "pavement", "podium", "fence", "enclosure",
+    "pavement", "podium", "fence", "enclosure", "paving",
 }
 
 
@@ -462,7 +462,13 @@ class SettlementGeometryTests(unittest.TestCase):
                 self.assertEqual(lane.substance, "earth-fill")
             if variant == "market-town":
                 square = next(item for item in result.document.placements if item.role == "square")
-                self.assertEqual(square.substance, "limestone")
+                self.assertEqual(square.substance, "earth-fill")
+                flags = [
+                    item for item in result.document.placements
+                    if item.role == "paving" and item.parameters.get("surface_kind") == "stone"
+                ]
+                self.assertTrue(flags)
+                self.assertTrue(all(item.substance == "limestone" for item in flags))
             else:
                 square = next(item for item in result.document.placements if item.role == "square")
                 self.assertEqual(square.substance, "earth-fill")
@@ -478,7 +484,15 @@ class SettlementGeometryTests(unittest.TestCase):
                     if street_class in {"cardo", "decumanus"}:
                         self.assertGreaterEqual(narrow, 6.0, placement.id)
                         self.assertLessEqual(narrow, 10.0, placement.id)
-                        self.assertEqual(placement.substance, "limestone")
+                        # The street is its rammed bed; the limestone is the flags laid on it.
+                        self.assertEqual(placement.substance, "earth-fill")
+                        flags = [
+                            item for item in result.document.placements
+                            if item.role == "paving" and item.parent_id in {placement.id, placement.parent_id}
+                        ]
+                        self.assertTrue(flags, placement.id)
+                        self.assertTrue(all(item.substance == "limestone" for item in flags), placement.id)
+                        self.assertTrue(all(max(item.dimensions) <= 3.2 for item in flags), placement.id)
                     else:
                         self.assertGreaterEqual(narrow, 4.0, placement.id)
                         self.assertLessEqual(narrow, 6.0, placement.id)

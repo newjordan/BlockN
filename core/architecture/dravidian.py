@@ -23,7 +23,8 @@ import sys
 
 import numpy as np
 
-from .historic import Composer, Form, Voids, clamp, extent, flare, oriented_profile, taper, unmirrored
+from .historic import TAU, Composer, Form, Voids, clamp, extent, hull, oriented_profile, unmirrored
+from .masonry import MAX_COURSE
 from .schema import ArchitectInfo
 
 ARCHITECT = ArchitectInfo("dravidian", "1.0.0", "Dravidian Architect")
@@ -86,6 +87,10 @@ SUBSTANCES = {
     "kalasa": "copper-sheet",
     "default": "fired-clay-brick",
 }
+# Parts that are one stone in the buildings themselves. Everything else is cut to a unit of its substance.
+MASSIVE = {
+    "mandapa_beam": "a granite beam of a pillared hall spans from pier to pier in one stone, six metres at most; every beam ends on a pier",
+}
 VIMANA = {"core_fill": "granite", "base_core": "granite", "kalasa": "granite", "default": "granite"}
 DEFAULT_SUBSTANCE = "fired-clay-brick"
 
@@ -95,13 +100,46 @@ def substances_for(form):
     return set(VIMANA.values()) if "vimana" in form.name else set(SUBSTANCES.values())
 
 
-def arch_band(radius, thickness, spring, count=12):
-    """The section of a barrel vault: a semicircular band standing on its springing line."""
-    outer = [(radius * math.cos(math.pi * k / count), spring + radius * math.sin(math.pi * k / count))
-             for k in range(count + 1)]
-    inner = [((radius - thickness) * math.cos(math.pi * k / count),
-              spring + (radius - thickness) * math.sin(math.pi * k / count)) for k in range(count, -1, -1)]
+def arch_band(radius, thickness, spring, count=12, start=0.0, end=math.pi):
+    """The section of a barrel vault: a semicircular band standing on its springing line.
+
+    ``start`` and ``end`` cut one voussoir out of the band.
+    """
+    angles = [start + (end - start) * k / count for k in range(count + 1)]
+    outer = [(radius * math.cos(a), spring + radius * math.sin(a)) for a in angles]
+    inner = [((radius - thickness) * math.cos(a), spring + (radius - thickness) * math.sin(a)) for a in reversed(angles)]
     return outer + inner
+
+
+def arch_courses(radius, spring, rise=.6, piece=1.6, count=48):
+    """A filled semicircular head cut into coursed stones: one convex outline per stone."""
+    courses = max(1, math.ceil(radius / rise - 1e-9))
+    stones = []
+    for j in range(courses):
+        ya, yb = radius * j / courses, radius * (j + 1) / courses
+        half = math.sqrt(max(radius * radius - ya * ya, 0.0))
+        pieces = max(1, math.ceil(2 * half / piece - 1e-9))
+        for k in range(pieces):
+            xa, xb = -half + 2 * half * k / pieces, -half + 2 * half * (k + 1) / pieces
+            points = [(x, y) for x in (xa, xb) for y in (ya, yb) if x * x + y * y <= radius * radius + 1e-9]
+            points += [(radius * math.cos(t), radius * math.sin(t)) for t in np.linspace(0, math.pi, count + 1)
+                       if xa - 1e-9 <= radius * math.cos(t) <= xb + 1e-9 and ya - 1e-9 <= radius * math.sin(t) <= yb + 1e-9]
+            for x in (xa, xb):                      # where the arc crosses the upright joints
+                if abs(x) < radius and ya < math.sqrt(radius * radius - x * x) < yb:
+                    points.append((x, math.sqrt(radius * radius - x * x)))
+            if abs(yb) < radius:                    # and the bed above
+                for x in (-math.sqrt(radius * radius - yb * yb), math.sqrt(radius * radius - yb * yb)):
+                    if xa < x < xb:
+                        points.append((x, yb))
+            points = sorted({(round(x, 9), round(y, 9)) for x, y in points})
+            if len(points) < 3:
+                continue
+            cx, cy = (sum(v[i] for v in points) / len(points) for i in (0, 1))
+            points.sort(key=lambda v: math.atan2(v[1] - cy, v[0] - cx))
+            area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1])) / 2
+            if area > 1e-4:
+                stones.append([(x, spring + y) for x, y in points])
+    return stones
 
 
 def arch_head(half, rise):
@@ -115,6 +153,29 @@ def arch_fill(radius, spring, count=12):
     """A filled semicircular head: the tympanum that closes the end of a barrel."""
     return [(radius * math.cos(math.pi * k / count), spring + radius * math.sin(math.pi * k / count))
             for k in range(count + 1)]
+
+
+
+def moulding(fx, fz, skin, y0, y1, foot, head):
+    """Warp for one moulding of a plinth: each face is set back by ``foot`` at y0 and ``head`` at y1.
+
+    A face moves square to itself, as a mason cuts a moulding, so the stones along it keep
+    their length and their upright joints. Scaling the plan about its centre instead would
+    rake every joint toward the corners and stretch the corner stone past a stretcher. The
+    cut is taken up over a short run behind each corner, where the stones only shorten.
+    """
+    most = max(foot, head)
+    run = max(.6, 2 * most)
+
+    def warp(vertices):
+        u = np.clip((vertices[:, 1] - y0) / (y1 - y0), 0.0, 1.0)
+        back = foot + (head - foot) * u
+        out = vertices.copy()
+        for axis, face in ((0, fx), (2, fz)):
+            a = np.abs(vertices[:, axis])
+            out[:, axis] = vertices[:, axis] - np.sign(vertices[:, axis]) * back * np.clip((a - (face - skin - run)) / run, 0.0, 1.0)
+        return out
+    return warp
 
 
 class Tower(Composer):
@@ -169,7 +230,7 @@ class Tower(Composer):
         self.wall = clamp(.06 * bx, 1.2, 2.6)                # structural thickness of the base walls
         self.passage = clamp(.2 * w * self.vary("passage", .12), 2.4, .5 * w - 2 * self.wall - 3.0)
         self.head = base - clamp(.12 * base, 1.3, 3.4)       # ceiling of the passage
-        self.taper = (1 / 3) ** (1 / self.count) * self.vary("taper", .04)
+        self.taper = (self.vary("taper", .04) / 3) ** (1 / self.count)   # varied once, at the summit, as in the vimana
         x = bx - clamp(.045 * w, .8, 1.6)                    # wall faces of the first tala
         z = bz - clamp(.045 * w, .5, 1.2)
         self.ratio(2 * z * self.taper ** (self.count - 1), "summit depth", 2.0, 60)
@@ -217,7 +278,9 @@ class Tower(Composer):
         run = steps * .3                                   # the stair that climbs to the plinth
         sanctum = clamp(.2 * h * self.vary("sanctum", .1), 5.0, .34 * h)
         self.wall = clamp(.08 * bx, 1.1, 2.0)              # how thick the walls of the cell are
-        self.taper = .58 ** (1 / self.count) * self.vary("taper", .04)
+        # The seed varies the summit, not each storey: a variation taken at every tala compounds,
+        # and a tower of five talas would then end wider than three quarters of its base.
+        self.taper = (.58 * self.vary("taper", .04)) ** (1 / self.count)
         x = bx - clamp(.05 * w, .7, 1.3)                   # wall faces of the first tala
         top = self.taper ** (self.count - 1)
         crown = 1.16 * x * top * self.vary("crown", .08)
@@ -304,6 +367,9 @@ class Tower(Composer):
         top = plinth + height
         reach = bx - p / 2 - .5                         # the outer pier centres
         xs = [-reach + 2 * reach * k / (self.bays - 1) for k in range(self.bays)]
+        # A granite beam spans about six metres at most. A wider hall gets a pier under every joint.
+        extra = max(1, math.ceil((xs[1] - xs[0]) / 6.0 - 1e-9))
+        xs = [-reach + 2 * reach * k / ((self.bays - 1) * extra) for k in range((self.bays - 1) * extra + 1)]
         for z in (front, back):
             for x in xs:
                 self.stack("mandapa_pier", x, plinth, z, p, p, height - .55, mandapa=True)
@@ -311,8 +377,16 @@ class Tower(Composer):
                             part="capital", mandapa=True)
             for a, b in zip(xs, xs[1:]):                # architraves from pier to pier
                 self.member("mandapa_beam", a + p * .6, b - p * .6, top - .42, top, z - p * .3, z + p * .3, mandapa=True)
-        for x in (xs[0], xs[-1]):                       # and down each side
-            self.member("mandapa_beam", x - p * .3, x + p * .3, top - .42, top, front + p * .6, back - p * .6, mandapa=True)
+        # Down each side the beams also run from pier to pier: no stone spans the length of the hall.
+        rows = max(1, math.ceil((back - front) / 3.0 - 1e-9))
+        zs = [front + (back - front) * k / rows for k in range(rows + 1)]
+        for x in (xs[0], xs[-1]):
+            for z in zs[1:-1]:
+                self.stack("mandapa_pier", x, plinth, z, p, p, height - .55, mandapa=True)
+                self.member("mandapa_beam", x - p * .68, x + p * .68, top - .55, top - .42, z - p * .68, z + p * .68,
+                            part="capital", mandapa=True)
+            for a, b in zip(zs, zs[1:]):
+                self.member("mandapa_beam", x - p * .3, x + p * .3, top - .42, top, a + p * .6, b - p * .6, mandapa=True)
         z0, z1, half = -self.d / 2 + .3, zt - bx - self.eave, bx + self.eave - .2
         self.ashlar("mandapa_roof", (0, top + .25, (z0 + z1) / 2), (2 * half, .5, z1 - z0), mandapa=True)
         start = len(self.placements)
@@ -331,12 +405,7 @@ class Tower(Composer):
             y0, y1 = a * height, b * height
             wide, narrow = min(foot, head), max(foot, head)      # the insets at the wide end and the narrow one
             fx, fz = hx - wide * depth, hz - wide * depth        # every moulding is set to its wide end
-            if foot == head:
-                warp = None
-            elif foot > head:                                    # wider at the head: draw the foot in
-                warp = flare(0, 0, y0, y1, (hx - narrow * depth) / fx, (hz - narrow * depth) / fz)
-            else:                                                # wider at the foot: draw the head in
-                warp = taper(0, 0, y0, y1, (hx - narrow * depth) / fx, (hz - narrow * depth) / fz)
+            warp = None if foot == head else moulding(fx, fz, t, y0, y1, (foot - wide) * depth, (head - wide) * depth)
             self.shell("plinth", -fx, fx, -fz, fz, y0, y1, t, faces, warp=warp, layer=name)
             self.core(-fx + t, fx - t, y0, y1, -fz + t, fz - t, voids=slot, warp=warp, role="base_core", layer=name)
 
@@ -402,10 +471,20 @@ class Tower(Composer):
             else:
                 self.member(role, c0, c1, ya, yb, along + a0, along + a1, **tag)
 
+        # A jamb is built up of stones or brick the height of a few courses, never one strip the
+        # height of the storey; the sill and the pediment are jointed where they run long.
+        lifts = max(1, math.ceil((y1 - head - y0 - sill) / 1.2 - 1e-9))
         for side in (-1, 1):
-            box("niche", side * span / 2 - .09, side * span / 2 + .09, y0 + sill, y1 - head, .16, **params)
-        box("niche", -span / 2 - .09, span / 2 + .09, y0, y0 + sill, .22, **params)
-        box("niche", -span / 2 - .18, span / 2 + .18, y1 - head, y1, .34, part="pediment", **params)
+            for lift in range(lifts):
+                ya = y0 + sill + (y1 - head - y0 - sill) * lift / lifts
+                box("niche", side * span / 2 - .09, side * span / 2 + .09, ya,
+                    ya + (y1 - head - y0 - sill) / lifts, .16, lift=lift, **params)
+        for reach, ya, yb, depth, tag in ((span / 2 + .09, y0, y0 + sill, .22, {}),
+                                          (span / 2 + .18, y1 - head, y1, .34, {"part": "pediment"})):
+            pieces = max(1, math.ceil(2 * reach / 2.4 - 1e-9))
+            for k in range(pieces):
+                box("niche", -reach + 2 * reach * k / pieces, -reach + 2 * reach * (k + 1) / pieces, ya, yb, depth,
+                    **tag, **params)
         radius = clamp(span * .2, .18, .42)
         fx, fz = (along, cross + sign * radius * .55) if axis == "x" else (cross + sign * radius * .55, along)
         self.add("figure", (fx, y0 + sill + stand / 2, fz), (2 * radius, stand, 2 * radius), "CYLINDER",
@@ -597,7 +676,11 @@ class Tower(Composer):
         block("shala_wall", 0, 0, length, seat, width, y, **params)                # the seat
         for sign in (-1, 1):                                                        # the two end walls
             block("shala_wall", sign * (length / 2 - end / 2), 0, end, wall, width, y + seat, **params)
-            tympanum(arch_fill(radius, spring), end, sign * (length / 2 - end / 2))
+            if radius <= 1.2:
+                tympanum(arch_fill(radius, spring), end, sign * (length / 2 - end / 2))
+            else:                                   # a great tympanum is coursed like the wall under it
+                for stone in arch_courses(radius, spring):
+                    tympanum(stone, end, sign * (length / 2 - end / 2))
         bays = max(1, round((length - 2 * end) / (width * .9)))
         for sign in (-1, 1):                                                        # a row of posts down each side
             for k in range(bays + 1):
@@ -615,20 +698,46 @@ class Tower(Composer):
 
     def vault(self, role, axis, a0, a1, cross, spring, radius, thickness, **params):
         """A barrel vault of arch bands from ``a0`` to ``a1`` along ``axis``, springing at ``spring``."""
-        band = arch_band(radius, thickness, spring)
+        # A small barrel is turned in whole bands. A large one is laid in voussoirs round each band.
+        stones = 1 if radius <= 1.2 else 2 * math.ceil(math.pi * radius / 2.6) + 1
         pieces = max(1, math.ceil((a1 - a0) / 1.2))
-        for k in range(pieces):
-            middle = a0 + (a1 - a0) * (k + .5) / pieces
-            if axis == "x":
-                self.mesh(role, oriented_profile(band, (a1 - a0) / pieces, "z", cross, middle), band=k, **params)
-            else:
-                self.mesh(role, oriented_profile(band, (a1 - a0) / pieces, "x", cross, middle), band=k, **params)
+        for stone in range(stones):
+            band = arch_band(radius, thickness, spring, 12 if stones == 1 else 3,
+                             math.pi * stone / stones, math.pi * (stone + 1) / stones)
+            tag = {} if stones == 1 else {"voussoir": stone}
+            for k in range(pieces):
+                middle = a0 + (a1 - a0) * (k + .5) / pieces
+                if axis == "x":
+                    self.mesh(role, oriented_profile(band, (a1 - a0) / pieces, "z", cross, middle), band=k, **tag, **params)
+                else:
+                    self.mesh(role, oriented_profile(band, (a1 - a0) / pieces, "x", cross, middle), band=k, **tag, **params)
 
     def kalasa(self, cx, cz, y, height, radius, **params):
         """A pot finial: a swelling body on a foot, a neck, and a flared lip."""
         shape = (((0, .5), (.3, 1.0), (.58, .9), (.74, .46), (.84, .42), (1.0, .6)) if height < 1.2 else
                  ((0, .5), (.12, .74), (.3, 1.0), (.48, .99), (.62, .84), (.72, .55), (.8, .44), (.88, .58), (1.0, .62)))
-        self.lathe("kalasa", cx, cz, [(y + a * height, b * radius) for a, b in shape], sides=12, **params)
+        profile = [(y + a * height, b * radius) for a, b in shape]
+        if 2 * radius <= 2.4:
+            self.lathe("kalasa", cx, cz, profile, sides=12, **params)
+            return
+        # The stone pot that crowns a great vimana is too wide for one block: each course is laid
+        # in halves or quarters, the joints turned over the course below.
+        host, index, sides = self.host("kalasa"), 0, 16
+        parts = 2 if 2 * radius <= 3.1 else 4
+        for (ya, ra), (yb, rb) in zip(profile, profile[1:]):
+            count = max(1, int(math.ceil((yb - ya) / MAX_COURSE - 1e-9)))
+            for k in range(count):
+                y0, y1 = ya + (yb - ya) * k / count, ya + (yb - ya) * (k + 1) / count
+                r0, r1 = ra + (rb - ra) * k / count, ra + (rb - ra) * (k + 1) / count
+                first = (index % 2) * (sides // (2 * parts))
+                for part in range(parts):
+                    points = [(cx, v, cz) for v in (y0, y1)] if parts == 4 else []
+                    points += [(cx + r * math.cos(TAU * (first + part * sides // parts + i) / sides), v,
+                                cz + r * math.sin(TAU * (first + part * sides // parts + i) / sides))
+                               for v, r in ((y0, r0), (y1, r1)) for i in range(sides // parts + 1)]
+                    self.mesh("kalasa", hull(points), construction="ashlar stack", unit="drum", course=index,
+                              host_id=host, segment=part, **params)
+                index += 1
 
 Tower.module = sys.modules[__name__]
 

@@ -58,7 +58,8 @@ MEMBER_KINDS = {
     'plinth': 'foundation', 'upper_floor': 'slab', 'stair_tread': 'circulation', 'entry_step': 'circulation',
     'frame_post': 'column', 'porch_post': 'column', 'king_post': 'column',
     **dict.fromkeys(('top_plate', 'jetty_joist', 'entry_lintel', 'knee_brace', 'porch_beam',
-                     'gable_tie', 'gable_strut', 'tie_beam', 'principal_rafter'), 'beam'),
+                     'gable_tie', 'gable_strut', 'tie_beam', 'principal_rafter', 'floor_joist',
+                     'common_rafter'), 'beam'),
     **dict.fromkeys(('ridge_cap', 'bargeboard', 'roof_plane', 'roof_tile', 'porch_roof', 'valley_flashing'), 'roof'),
 }
 BASE, DECK, CAP = .36, .14, .10
@@ -263,10 +264,36 @@ class House:
     def slope(self, role, material, side, a, ya, b, yb, normal, depth, gauge):
         return self.profile(role, material, side, [(a, ya), (b, yb), (b, yb+gauge), (a, ya+gauge)], normal, depth)
 
+    @staticmethod
+    def cuts(low, high, piece, shift=False):
+        """Joints that cut low..high into pieces no longer than ``piece``; ``shift`` breaks bond."""
+        count = max(1, math.ceil((high-low)/piece - 1e-9))
+        step = (high-low)/count
+        inner = [low + (i + (.5 if shift and count > 1 else 0))*step for i in range(1, count)]
+        if shift and count > 1:
+            inner.insert(0, low + .5*step)
+        return list(zip([low, *inner], [*inner, high]))
+
+    def paved(self, role, material, x0, x1, y0, y1, z0, z1, long=1.5, wide=1.5, lengthwise=False):
+        """A flat layer laid as separate pieces in bonded rows: plinth stones or floor boards."""
+        first = None
+        if lengthwise:      # rows run along Z
+            for row, (a, b) in enumerate(self.cuts(x0, x1, wide)):
+                for c, e in self.cuts(z0, z1, long, row % 2 == 1):
+                    pid = self.box(role, material, a, b, y0, y1, c, e)
+                    first = first or pid
+        else:
+            for row, (c, e) in enumerate(self.cuts(z0, z1, wide)):
+                for a, b in self.cuts(x0, x1, long, row % 2 == 1):
+                    pid = self.box(role, material, a, b, y0, y1, c, e)
+                    first = first or pid
+        return first
+
     def compose(self):
         d = self.d
         w0, d0 = d.width - 2*d.jetty, d.depth - 2*d.jetty
-        self.root = self.box('plinth', 'stone', -w0/2-.16, w0/2+.16, 0, BASE, -d0/2-.16, d0/2+.16)
+        # The plinth is a low wall of dressed stones, laid in bonded rows.
+        self.root = self.paved('plinth', 'stone', -w0/2-.16, w0/2+.16, 0, BASE, -d0/2-.16, d0/2+.16, 1.5, 1.2)
         for level in range(d.levels):
             w, depth = (w0, d0) if level == 0 else (d.width, d.depth)
             bottom = BASE + level*d.storey
@@ -297,8 +324,9 @@ class House:
         if roofs == 2:
             base = d.eave + DECK
             lip = base + .18*d.rise/run
-            self.profile('valley_flashing', 'lead', side, [(-.18, lip-.01), (0, base-.01), (.18, lip-.01),
-                         (.18, lip+.035), (0, base+.035), (-.18, lip+.035)], 0, length+.92)
+            for a, b in self.cuts(-(length+.92)/2, (length+.92)/2, 3.):      # lead is laid in short bays
+                self.profile('valley_flashing', 'lead', side, [(-.18, lip-.01), (0, base-.01), (.18, lip-.01),
+                             (.18, lip+.035), (0, base+.035), (-.18, lip+.035)], (a+b)/2, b-a)
         if d.chimney:
             self.chimney(side, span/(2*roofs), center)
 
@@ -307,7 +335,8 @@ class House:
         post, rail = .20, .16
         pitch = span/bays
         inset = post/2 if side else -post/2
-        self.panel('top_plate', 'oak', side, -span/2+inset, span/2-inset, top-rail, top, n, post)
+        for a, b in self.cuts(-span/2+inset, span/2-inset, 12.):               # a plate is scarfed from logs
+            self.panel('top_plate', 'oak', side, a, b, top-rail, top, n, post)
         for i in range(int(side), bays + 1 - int(side)):
             u = -span/2 + i*pitch
             self.panel('frame_post', 'oak', side, u-post/2, u+post/2, bottom, top-rail, n, post)
@@ -373,7 +402,19 @@ class House:
         for a, b, c, e in ((-d.width/2-.1, x0, -d.depth/2-.1, d.depth/2+.1),
                            (x1, d.width/2+.1, -d.depth/2-.1, d.depth/2+.1),
                            (x0, x1, -d.depth/2-.1, z0), (x0, x1, z1, d.depth/2+.1)):
-            self.box('upper_floor', 'joinery', a, b, upper-DECK, upper, c, e)
+            # Boards run across the house; each row is cut into lengths with broken joints.
+            self.paved('upper_floor', 'joinery', a, b, upper-DECK, upper, c, e, 4.2, 1.2)
+        # Joists carry the boards from wall to wall and stop short of the stair well.
+        span = d0/2 - .10
+        count = max(2, math.ceil(w0/1.2))
+        for i in range(1, count):
+            x = -w0/2 + i*w0/count
+            if x0-.2 < x < x1+.2:
+                for c, e in ((-span, z0-.12), (z1+.12, span)):
+                    if e - c > .3:
+                        self.box('floor_joist', 'oak', x-.07, x+.07, upper-DECK-.16, upper-DECK, c, e)
+            else:
+                self.box('floor_joist', 'oak', x-.07, x+.07, upper-DECK-.16, upper-DECK, -span, span)
         steps = math.ceil(d.storey/.195)
         for i in range(steps):
             self.box('stair_tread', 'joinery', x0, x1, BASE, BASE+(i+1)*d.storey/steps,
@@ -425,7 +466,20 @@ class House:
             reach = run + (.40 if outside else 0)
             edge = c + sign*reach
             eave = peak - slope*reach
-            self.slope('roof_plane', 'roof', side, edge, eave, c, peak, 0, full, DECK)
+            # The covering is laid in courses up the slope, each cut into lengths with broken joints.
+            courses = max(1, math.ceil(math.hypot(reach, slope*reach)/1.4))
+            for row in range(courses):
+                r0, r1 = reach*row/courses, reach*(row+1)/courses
+                for a, b in self.cuts(-full/2, full/2, 3.6, row % 2 == 1):
+                    self.slope('roof_plane', 'roof', side, c+sign*r1, peak-slope*r1, c+sign*r0, peak-slope*r0,
+                               (a+b)/2, b-a, DECK)
+            # Common rafters carry the covering between the principal trusses.
+            bays = [-full/2+.11, *stations, full/2-.11]
+            for a, b in zip(bays, bays[1:]):
+                commons = max(1, math.ceil((b-a)/1.2))
+                for k in range(1, commons):
+                    self.slope('common_rafter', 'oak', side, c+sign*run, d.eave-.12, c, peak-.12,
+                               a+(b-a)*k/commons, .10, .12)
             for station in stations:
                 self.slope('principal_rafter', 'oak', side, c+sign*run, d.eave-.17, c, peak-.17,
                            station, .18, .17)
@@ -435,9 +489,10 @@ class House:
             if d.detail == 'presentation':
                 self.tiles(side, c, peak, sign, slope, reach if outside else reach-.16, full)
         cap = peak + DECK
-        self.profile('ridge_cap', 'weathering', side,
-                     [(c-.13, cap-.13*slope), (c, cap), (c+.13, cap-.13*slope),
-                      (c+.13, cap-.13*slope+.06), (c, cap+CAP), (c-.13, cap-.13*slope+.06)], 0, full+.06)
+        for a, b in self.cuts(-(full+.06)/2, (full+.06)/2, 1.5):       # ridge tiles, bedded end to end
+            self.profile('ridge_cap', 'weathering', side,
+                         [(c-.13, cap-.13*slope), (c, cap), (c+.13, cap-.13*slope),
+                          (c+.13, cap-.13*slope+.06), (c, cap+CAP), (c-.13, cap-.13*slope+.06)], (a+b)/2, b-a)
         for end in (-1, 1):
             n = end*length/2
             self.profile('gable_field', 'plaster', side, [(c-run, d.eave), (c+run, d.eave), (c, peak)], n, .14)
@@ -469,7 +524,8 @@ class House:
         x, z = .36*d.width, .27*d.depth
         nearest = max(0, abs((z if side else x)-center)-.34)
         top = d.eave + d.rise*(1-nearest/run) + DECK + .67
-        self.box('chimney_stack', 'brick', x-.34, x+.34, BASE, top, z-.34, z+.34)
+        for a, b in self.cuts(BASE, top, 1.2):                         # brickwork raised in lifts
+            self.box('chimney_stack', 'brick', x-.34, x+.34, a, b, z-.34, z+.34)
         for drop in (.32, .11):
             self.box('chimney_course', 'clay', x-.39, x+.39, top-drop, top-drop+.07, z-.39, z+.39)
         self.box('chimney_coping', 'stone', x-.43, x+.43, top, top+.09, z-.43, z+.43)
@@ -523,7 +579,7 @@ def timber_checks(document, scene):
     feet = [hi[1] for p, lo, hi in envelopes if p.role == 'plinth']
     lintels = [(lo, hi) for p, lo, hi in envelopes if p.role == 'entry_lintel']
     blocked = []
-    doorway = len(feet) == len(lintels) == 1
+    doorway = bool(feet) and len(lintels) == 1 and max(feet) - min(feet) < 1e-6
     eps = 1e-5
     if doorway:
         lo, hi = lintels[0]

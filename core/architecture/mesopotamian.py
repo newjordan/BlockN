@@ -52,6 +52,12 @@ PROUD = .3          # how far a buttress stands out from its face
 MUD_DEPTH = 15.0    # sun-dried brick is not laid deeper than this below the summit
 
 
+def lifts(y0, y1, lift=1.2):
+    """Brickwork between two heights as (bottom, top) lifts, none taller than ``lift``; the top one ends at y1."""
+    count = max(1, math.ceil((y1 - y0) / lift - 1e-9))
+    return [(y0 + (y1 - y0) * k / count, y0 + (y1 - y0) * (k + 1) / count) for k in range(count)]
+
+
 class Ziggurat(Poem):
     PALETTE = {"core": (150, 122, 92, 255), "wall": (188, 142, 98, 255), "buttress": (198, 152, 106, 255),
                "terrace_paving": (176, 136, 100, 255), "stair_step": (182, 140, 100, 255),
@@ -103,7 +109,7 @@ class Ziggurat(Poem):
         for role, lo, hi in (("core_footing", y0, split), ("core_fill", split, top)):
             self.fill(-(hx - lean - t), hx - lean - t, lo, hi, za + lean + t, zb - lean - t, module=4.0,
                       role=role, terrace=k)
-        self.slab("terrace_paving", -(hx - lean), hx - lean, za + lean, zb - lean, top, y1, module=3.0, terrace=k)
+        self.slab("terrace_paving", -(hx - lean), hx - lean, za + lean, zb - lean, top, y1, module=2.4, terrace=k)
         # Shallow buttresses rib every face that is not behind a stair.
         spacing, width = {"broad": (5.2, 2.2), "close": (3.4, 1.3), "paired": (6.4, 1.1)}[self.line("buttresses")]
         offsets = (-.95, .95) if self.line("buttresses") == "paired" else (0.,)
@@ -122,14 +128,32 @@ class Ziggurat(Poem):
                         dims = (width, top - y0, PROUD) if axis == "x" else (PROUD, top - y0, width)
                         self.ashlar("buttress", centre, dims, axis=axis, grade="concept", warp=warp, terrace=k)
 
+    def steps(self, width, foot, head, y0, y1, riser=.2, piece=1.5, **params):
+        """A straight brick stair facing -Z, solid beneath: each tread stands on brickwork laid in lifts."""
+        count = max(1, math.ceil((y1 - y0) / riser - 1e-9))
+        pieces = max(1, math.ceil(width / piece - 1e-9))
+        for j in range(count):
+            za, zb = foot + (head - foot) * j / count, foot + (head - foot) * (j + 1) / count
+            for ya, yb in lifts(y0, y0 + (y1 - y0) * (j + 1) / count):
+                for k in range(pieces):
+                    xa = -width / 2 + width * k / pieces
+                    self.member("stair_step", xa, xa + width / pieces, ya, yb, za, zb, step=j,
+                                construction="solid stair", **params)
+
+    def landing(self, width, top, z0, z1, **params):
+        pieces = max(1, math.ceil(width / 2.4 - 1e-9))
+        for k in range(pieces):
+            xa = -width / 2 + width * k / pieces
+            self.member("stair_landing", xa, xa + width / pieces, top - PAVING, top, z0, z1, **params)
+
     def stairs(self, width):
         hx, za, zb, _, top, lean = self.stages[0]
-        self.flight("stair_step", width, -self.d / 2, za, 0, top, flight="axial", terrace=0)
-        self.member("stair_landing", -width / 2, width / 2, top - PAVING, top, za, za + lean + .4, terrace=0)
+        self.steps(width, -self.d / 2, za, 0, top, flight="axial", terrace=0)
+        self.landing(width, top, za, za + lean + .4, terrace=0)
         for k, (_, foot, _, y0, y1, lean) in enumerate(self.stages[1:], 1):
             upper = width * .8
-            self.flight("stair_step", upper, foot - (y1 - y0) / 1.05, foot, y0, y1, flight="axial", terrace=k)
-            self.member("stair_landing", -upper / 2, upper / 2, y1 - PAVING, y1, foot, foot + lean + .4, terrace=k)
+            self.steps(upper, foot - (y1 - y0) / 1.05, foot, y0, y1, flight="axial", terrace=k)
+            self.landing(upper, y1, foot, foot + lean + .4, terrace=k)
         # The gate where the stairs meet: a brick wall across the first stage with a true arch.
         half, ring = 1.2, .36
         outer = half + ring
@@ -147,10 +171,14 @@ class Ziggurat(Poem):
             for j in range(steps):
                 xa, xb = sorted((foot + (head - foot) * j / steps, foot + (head - foot) * (j + 1) / steps))
                 y = top * (j + 1) / steps
-                mesh = box_mesh(((xa + xb) / 2, y / 2, za - flank / 2), (xb - xa, y, flank))
-                mesh.vertices = warp(np.asarray(mesh.vertices))
-                self.mesh("stair_step", mesh, step=j, flight="left" if side < 0 else "right", terrace=0,
-                          construction="solid stair")
+                # The solid under each tread is brickwork: laid in lifts, two panels across the flight.
+                for ya, yb in lifts(0, y):
+                    for half in (0, 1):
+                        zc = za - flank * (.75 - .5 * half)
+                        mesh = box_mesh(((xa + xb) / 2, (ya + yb) / 2, zc), (xb - xa, yb - ya, flank / 2))
+                        mesh.vertices = warp(np.asarray(mesh.vertices))
+                        self.mesh("stair_step", mesh, step=j, flight="left" if side < 0 else "right", terrace=0,
+                                  construction="solid stair")
 
     def shrine(self, hx, za, zb, y, height, crown):
         twin = self.line("shrine") == "twin-cella"

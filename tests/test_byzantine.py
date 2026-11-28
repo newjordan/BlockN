@@ -50,7 +50,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(product["rules"]["bays"], [4, 20])
         self.assertIn("Middle Byzantine", product["rules"]["period"])
         self.assertLessEqual({"fired-clay-brick", "limestone", "marble", "lead-sheet", "clay-roof-tile",
-                              "lime-mortar", "oak", "wrought-iron"}, set(product["substances"]))
+                              "roman-concrete", "oak", "wrought-iron"}, set(product["substances"]))
 
     def test_tradition_is_in_the_craft_catalog(self):
         self.assertGreaterEqual(len(craft_catalog()["traditions"]["byzantine-cross-in-square"]["rules"]), 4)

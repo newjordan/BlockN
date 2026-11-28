@@ -135,9 +135,11 @@ class Mosque(Composer):
                   0, b, module=3, unit="core", construction="compacted earth fill")
         self.slab("court_floor", -x + t, x - t, -z + t, split - t / 2, b, b + .07, module=2.5)
         self.slab("hall_floor", -x + t, x - t, split + t / 2, z - t, b, b + .07, module=2.5)
+        pieces = max(1, math.ceil(2 * door_width / 1.6 - 1e-9))     # each step is laid in lengths of brickwork
         for i in range(3):
-            self.member("entry_step", -door_width, door_width, 0, b * (i + 1) / 3,
-                        -z - .38 * (3 - i), -z - .38 * (2 - i))
+            for k in range(pieces):
+                self.member("entry_step", door_width * (2 * k / pieces - 1), door_width * (2 * (k + 1) / pieces - 1),
+                            0, b * (i + 1) / 3, -z - .38 * (3 - i), -z - .38 * (2 - i))
 
         self.wall("court_wall", "x", -x, x, -z + t / 2, court_head - b, doors=[(0., door_width)])
         self.wall("hall_wall", "x", -x, x, split, roof - b,

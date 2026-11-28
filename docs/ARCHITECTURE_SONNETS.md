@@ -306,7 +306,7 @@ is too high. `sunburst` and `chevron` are straight-edged gablets, not arcs.
 | `artdeco.sky_exposure` | Everything above the street wall stays under the sky-exposure plane or inside the tower footprint |
 | `artdeco.quarter_lot_tower` | The tower covers no more than a quarter of the lot |
 | `artdeco.receding_tiers` | Each tier starts at the roof of the tier below and stands inside its edge |
-| `artdeco.unbroken_piers` | Each pier is one member from tier base to crest, stands on a support, and keeps the bay lines of the tier below |
+| `artdeco.unbroken_piers` | Each pier is one unbroken stack of stones from tier base to crest, stands on a support, and keeps the bay lines of the tier below |
 | `artdeco.tapering_crown` | The crown narrows tier by tier, stays inside the tower, and ends in a finial at the very top |
 
 ### Geodesic dome
@@ -425,8 +425,11 @@ name in `historic.ARCHITECTS`.
    and answers the lines; `self.line("crown")` returns this building's answer.
    Use `self.vary(key, spread)` for continuous proportions.
 3. Build from the shared members: `shell`, `run`, `ring`, `revolve` (a dome or
-   drum in radial stone rings), `podium`, `fill`, `flight`, `conic`. Masonry is
-   laid in stones a gang can lift; only fill and declared monoliths are large.
+   drum in radial stone rings), `podium`, `fill`, `flight`, `conic`, and
+   `roof_plane` (rafters under coursed covering). Every part, of any role, must
+   be no larger than a unit of its substance: `craft.buildable_members` fails a
+   roof, floor or ornament built as one polygon. A true monolith is listed in
+   the module's `MASSIVE` table with its reason.
 4. Fill the requested envelope exactly in every verse.
 5. Write `rule_checks(document, form)` from the placements alone, and a test
    that breaks each rule and sees its check fail.
