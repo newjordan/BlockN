@@ -601,3 +601,15 @@ products up from that registry. A few things the two newest traditions learned:
   describes each product on its own terms.
 - Where a doorway cuts through a sloping moulding, cut the moulding back at the
   jambs; left to follow its slope it narrows the opening.
+
+### Castles of Germany
+
+Three exterior studies interpret German landmarks as editable BlockN assemblies, not survey reconstructions. `neuschwanstein-inspired-palace` follows the [mapped ridge plan](NEUSCHWANSTEIN.md): an angled two-part Palas with opposing stair towers, two court levels, and a separate eastern gate. `burg-eltz-inspired-castle` clusters four family houses on a rock spur; their upper floors project over the masonry below. `hohenzollern-inspired-castle` follows the [bastioned approach and royal wings](HOHENZOLLERN.md) of the third hilltop castle. The rock is in situ; the towers, walls and roof coverings are assembled from individual members.
+
+```sh
+for castle in neuschwanstein-inspired-palace burg-eltz-inspired-castle hohenzollern-inspired-castle; do
+  python -m blockn make "$castle" --seed 41 --param roofline=dormered-ridge --bundle "builds/german-castles/$castle"
+done
+```
+
+Use `--param roofline=plain-ridge` to omit dormers or `--variant warm-ivory` for a lighter finish. `scripts/render_german_castles.py` renders the exported documents into a [three-study plate](../builds/german-castles/castles-of-germany.jpg) and a [12-second orbit film](../builds/german-castles/german-castles.mp4).

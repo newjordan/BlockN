@@ -34,3 +34,6 @@ py-modules = ["blockn", "cli", "config", "main"]
 
 [tool.setuptools.packages.find]
 include = ["core*", "gui*"]
+
+[tool.setuptools.package-data]
+"core.architecture" = ["data/*.npz"]

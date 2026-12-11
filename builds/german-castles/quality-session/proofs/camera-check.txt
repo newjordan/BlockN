@@ -1,0 +1,11 @@
+az / el / distance / focal length px / principal point: [-4.62263930e-01  4.33863717e-02  2.80757596e+02  1.56000000e+03
+  4.93625445e+02  3.78928732e+02]
+northern finial                  3.0 px
+southern finial                  3.9 px
+rectangular lookout finial       3.3 px
+west gable ridge                 2.7 px
+court gable ridge                4.3 px
+west gable south eave            1.9 px
+court gable south eave           4.3 px
+lookout parapet centre           2.1 px
+southern stair eave              4.1 px

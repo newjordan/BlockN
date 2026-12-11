@@ -1,0 +1,8 @@
+Schloss Neuschwanstein (45 mm).jpg — AuHaidhausen, CC BY 4.0
+https://commons.wikimedia.org/wiki/File:Schloss_Neuschwanstein_(45_mm).jpg
+https://creativecommons.org/licenses/by/4.0/
+960-pixel Wikimedia thumbnail. Used for visual comparison only; not a backdrop or texture.
+
+Comparison diptychs: reference at left; independent Cycles render at right. Left panels resized to fit; no source image is applied to a building. Each reference retains its own license:
+• Wierschem, Burg Eltz, 2012-08 CN-01.jpg — kaʁstn (User:Carschten), CC BY-SA 3.0 DE. https://commons.wikimedia.org/wiki/File:Wierschem,_Burg_Eltz,_2012-08_CN-01.jpg · https://creativecommons.org/licenses/by-sa/3.0/de/
+• Burg Hohenzollern 10-2016.jpg — A.Savin, Free Art License. https://commons.wikimedia.org/wiki/File:Burg_Hohenzollern_10-2016.jpg · https://artlibre.org/licence/lal/en/

@@ -47,7 +47,7 @@ class Form:
 ARCHITECTS = ("castle", "egyptian", "mesoamerican", "pagoda", "chinese", "dravidian", "stave", "sahelian", "inka",
               "khmer", "swahili", "minangkabau", "chacoan", "brutalist", "byzantine",
               "mesopotamian", "stupa", "muscovite", "zimbabwe", "lalibela", "artdeco", "geodesic", "tibetan",
-              "mughal")
+              "mughal", "germancastles")
 
 
 def styles():
