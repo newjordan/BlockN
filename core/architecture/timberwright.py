@@ -253,6 +253,18 @@ class House:
             return self.box(role, material, near, far, lo, hi, a, b)
         return self.box(role, material, a, b, lo, hi, near, far)
 
+    def tie(self, role, side, a, b, lo, hi, station, thick):
+        """Long ties are two complementary half-lapped timbers, not one impossible log."""
+        if b - a <= 15:
+            self.panel(role, 'oak', side, a, b, lo, hi, station, thick)
+            return
+        center, mid = (a+b)/2, (lo+hi)/2
+        left, right = center-.42, center+.42
+        self.profile(role, 'oak', side, [(a, lo), (right, lo), (right, mid), (left, mid),
+                                         (left, hi), (a, hi)], station, thick)
+        self.profile(role, 'oak', side, [(right, lo), (b, lo), (b, hi), (left, hi),
+                                         (left, mid), (right, mid)], station, thick)
+
     def profile(self, role, material, side, points, normal, thick):
         mesh = extrude_profile(points, thick)
         if side:   # Rotate the local XY section onto ZY, preserving face winding.
@@ -316,7 +328,7 @@ class House:
         bents = d.bays if side else max(2, round(length/2.9))
         stations = [-length/2 + i*length/bents for i in range(1, bents)]
         for station in stations:
-            self.panel('tie_beam', 'oak', side, -span/2, span/2, d.eave-.20, d.eave, station, .20)
+            self.tie('tie_beam', side, -span/2, span/2, d.eave-.20, d.eave, station, .20)
         for index in range(roofs):
             run = span / (2*roofs)
             center = -span/2 + (2*index+1)*run
@@ -497,7 +509,7 @@ class House:
             n = end*length/2
             self.profile('gable_field', 'plaster', side, [(c-run, d.eave), (c+run, d.eave), (c, peak)], n, .14)
             n += end*.075
-            self.panel('gable_tie', 'oak', side, c-run, c+run, d.eave, d.eave+.15, n, .19)
+            self.tie('gable_tie', side, c-run, c+run, d.eave, d.eave+.15, n, .19)
             for fraction in ((0,) if d.detail == 'concept' else (-.55, 0, .55)):
                 u = c+fraction*run
                 self.panel('gable_stud', 'oak', side, u-.075, u+.075, d.eave+.15,

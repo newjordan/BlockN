@@ -5,8 +5,11 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 import numpy as np
 
+from .baywork import traditions as bay_traditions
+
 
 TRADITIONS = {
+    **bay_traditions(),
     "timber-framing": {
         "name": "Half-timbered house framing", "orders": [],
         "system": "Braced post-and-beam bays with limewashed infill",
@@ -58,6 +61,21 @@ TRADITIONS = {
         "rules": ["Ribs follow the nave and choir bays", "Flying arches land on external buttress piers",
                   "Pointed portals remain open", "Roof inspection preserves the complete export scene"],
         "load_path": ["vault ribs and webs", "clustered piers and flying buttresses", "buttress piers", "foundation"],
+    },
+    "rainbell-catchments": {
+        "name": "Rainwright catchments", "orders": [],
+        "system": "Inward-folded ceramic roofs on fired pipe rings and timber knees",
+        "rules": ["Fold the roof down to an open throat", "Share valley edges between adjacent petals",
+                  "Seat courses of hollow pipe under every intake", "Spill into an open basin or a falling ceramic race",
+                  "Keep the processional route or the gravity channel clear"],
+        "load_path": ["glazed tiles", "laminated ribs", "branching timber and leader", "landing and piers"],
+    },
+    "celestial-court": {
+        "name": "Celestial instrument court", "orders": [],
+        "system": "An original fantasy order: a stone meridian on an arcaded bridge",
+        "rules": ["Keep a central bay on the gate axis", "Land the rim on a flat saddle",
+                  "Pair the trunnions at the wheel's equator", "Close every orbit with matching radial cuts"],
+        "load_path": ["meridian", "saddle and trunnions", "arcade and lantern towers", "foundation"],
     },
     "norman-masonry": {
         "name": "Norman castle masonry", "orders": [],
@@ -336,7 +354,7 @@ TRADITIONS = {
                       "plinth paving and brick core", "ground"],
     },
 }
-HISTORIC_TRADITIONS = {"castle": "norman-masonry", "egyptian": "egyptian-trabeated",
+HISTORIC_TRADITIONS = {"castle": "norman-masonry", "fantasy": "celestial-court", "rainwright": "rainbell-catchments", "egyptian": "egyptian-trabeated",
                        "mesoamerican": "mesoamerican-terraced", "pagoda": "japanese-timber",
                        "chinese": "chinese-timber", "dravidian": "dravidian-tiered",
                        "stave": "nordic-stave", "sahelian": "sudano-sahelian", "inka": "imperial-inka",
@@ -378,6 +396,10 @@ def craft_catalog():
 
 def _stage(placement):
     role, kind = placement.role, placement.kind
+    if role == "bay.spandrel":
+        return "04_spandrels"
+    if role in {"bay.corbel", "bay.dentil"}:
+        return "06_finish"
     if placement.parameters.get("construction") == "cast concrete" and role in {
             "living_deck", "gallery_deck", "sky_bridge", "bridge_seat", "transfer_girder", "portal_lintel"}:
         return "03_spanning_members"
@@ -421,18 +443,32 @@ def construction_report(document, quality=None):
     for token, tradition in HISTORIC_TRADITIONS.items():
         if token in products and tradition not in traditions:
             traditions.append(tradition)
+    bay_orders = {p.parameters.get("tradition") for p in document.placements if p.role.startswith("bay.")}
+    traditions.extend(sorted(bay_orders & TRADITIONS.keys()))
     masonry_units = Counter(str(p.parameters.get("unit", "")) for p in document.placements if p.parameters.get("unit"))
     if masonry_units.keys() & {"ashlar", "sill", "lintel", "jamb", "drum", "paving", "radial_ashlar"} or any(
             "ashlar" in str(p.parameters.get("construction", "")) for p in document.placements):
         if "ashlar-masonry" not in traditions:
             traditions.append("ashlar-masonry")
     checks = [] if quality is None else [c.to_dict() for c in quality.checks
-                                        if c.code.startswith(("craft.", "classical.", "cathedral.", "timber.", "mesh.",
+                                        if c.code.startswith(("craft.", "classical.", "cathedral.", "timber.", "mesh.", "germancastles.",
                                                               *(f"{t}." for t in HISTORIC_TRADITIONS)))]
     courses = {int(p.parameters["course"]) for p in document.placements
                if isinstance(p.parameters.get("course"), int) or str(p.parameters.get("course", "")).isdigit()}
     physical = ((quality.metrics.get("physical") or {}) if quality is not None else {})
-    return {"schema_version": "blockn.construction/v1", "product": product,
+    works = {}
+    if document.architect.id in {"castle", "germancastles", "fantasy"} or product in {"rainbell-keep", "rainbell-castle"}:
+        from .castleworks import work_order
+        works["castle_trades"] = work_order(document.placements)
+    if document.architect.id == "rainwright":
+        from .rainchecks import catchments
+        from .rainkiln import mould_schedule
+        works["catchments"] = catchments(document.placements)
+        works["kiln"] = mould_schedule(document.placements)
+        if product == "rainbell-aqueduct":
+            from .rainrace import survey
+            works["headrace"] = survey(document.placements)
+    return {"schema_version": "blockn.construction/v1", "product": product, **works,
         "fingerprint": document.fingerprint(), "traditions": traditions, "orders": orders,
         "quality": None if quality is None else quality.status,
         "assembly_stages": [{"stage": stage, "count": len(ids), "primitive_ids": ids}

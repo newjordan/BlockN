@@ -4,18 +4,19 @@ import sys
 
 import trimesh
 
+from . import castleworks
 from .historic import hull, oriented_profile
 from .schema import ArchitectInfo
 from .sonnet import Poem, controls_for, form
 
-ARCHITECT = ArchitectInfo('germancastles', '1.0.0', 'German Castle Architect')
+ARCHITECT = ArchitectInfo('germancastles', '1.1.0', 'German Castle Architect')
 STYLE = 'german-castles'
 BAVARIA, EIFEL, SWABIA = ('neuschwanstein-inspired-palace', 'burg-eltz-inspired-castle',
                           'hohenzollern-inspired-castle')
-KINDS = dict(crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
+KINDS = dict(casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
              spire='roof', cornice='beam', light='window', sill='beam', gable='wall',
              dress='ornament', tracery='ornament', stair='floor', framing='beam', gate='wall', curtain='wall', pinnacle='ornament')
-SUBSTANCES = dict(crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
+SUBSTANCES = dict(casement='oak', crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
                   gate='sandstone', pinnacle='bell-bronze', terrace='earth-fill')
 MASSIVE = {'crag': 'In-situ bedrock of the castle hill, not a quarried building member.'}
 DATA = {
@@ -243,7 +244,7 @@ class Castle(Poem):
         name=self.form.name
         stone={BAVARIA:(231,222,199), EIFEL:(165,145,126), SWABIA:(194,158,112)}[name]
         if self.variant=='warm-ivory': stone=(234,207,168)
-        self.PALETTE={k:(*v,255) for k,v in dict(hall=stone,tower=stone,curtain=stone,roof=(56,72,82),
+        self.PALETTE={k:(*v,255) for k,v in dict(casement=(157,119,80),hall=stone,tower=stone,curtain=stone,roof=(56,72,82),
             spire=(45,64,76),crag=(116,113,102),terrace=(119,134,94),cornice=(213,192,158),
             gate=(176,94,68),light=(47,58,63),sill=(214,197,165),framing=(127,48,33),
             gable=(234,218,183),pinnacle=(201,157,73),dress=(219,198,163),tracery=(171,154,125),stair=(176,168,149)).items()}
@@ -262,6 +263,7 @@ def build_document(request):
 
 
 def rule_checks(document, _form):
+    yield from castleworks.checks(document.placements)
     tips=[p.position[1]+p.dimensions[1]/2 for p in document.placements if p.role=='pinnacle']
     h=document.request.height or _form.defaults[1]
     yield ('castle_skyline', bool(tips) and abs(max(tips)-h)<1.e-6,

@@ -1,0 +1,9 @@
+{
+  "product": "rainbell-village",
+  "variant": "kingfisher",
+  "seed": 22,
+  "parameters": {
+    "petals": 8,
+    "twist": 0.16
+  }
+}

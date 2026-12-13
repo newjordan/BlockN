@@ -23,6 +23,7 @@ import math
 import numpy as np
 import trimesh
 
+from . import castleworks
 from .historic import Voids, hull, oriented_profile
 
 _UNIT_CUBE = trimesh.creation.box()
@@ -88,6 +89,13 @@ def compose(c):
     # =========================================================================
     # GEOMETRY HELPERS (watertight, human-scale masonry & clean rotation)
     # =========================================================================
+    def oak_deck(x0, x1, z0, z1, y0, y1):
+        # Separate full-length baulks span the approach to the gate.
+        count = math.ceil((x1-x0)/.27)
+        for i in range(count):
+            c.member('framing', x0+(x1-x0)*i/count, x0+(x1-x0)*(i+1)/count,
+                     y0, y1, z0, z1, construction='gate deck')
+
     def rotate_slice(start, deg, cx, cn):
         """Rigidly rotate placements[start:] about canonical (cx, cn) by deg (+CCW in E-N)."""
         if abs(deg) < 1e-6:
@@ -339,12 +347,7 @@ def compose(c):
         thick = 0.09
         body_h = spring_w - sill_w
         if body_h > 0.08:
-            rows = max(1, math.ceil(body_h / 2.0))
-            for k in range(rows):
-                ya = sill_w + body_h * k / rows
-                yb = sill_w + body_h * (k + 1) / rows
-                poly = [(-half_w, ya), (half_w, ya), (half_w, yb), (-half_w, yb)]
-                c.mesh('light', oriented_profile(poly, thick, axis, along, cross - sign * 0.14))
+            castleworks.casement(c, axis, along, cross - sign * .14, sill_w, spring_w, half_w)
         arch_h = max(0.10, tip_w - spring_w)
         poly = [(-half_w, spring_w), (half_w, spring_w)]
         for i in range(1, 4):
@@ -779,8 +782,8 @@ def compose(c):
         c.shell('curtain', X(at_cx - 2.4), X(at_cx + 2.4), N(at_cn - 1.6), N(at_cn + 1.6),
                 Y(8.8), Y(10.5), 0.44 * rs, grade='standard')
         pointed_pane('x', X(at_cx), N(at_cn - 1.3), Y(10.4), Y(12.2), Y(13.0), 0.80 * sx, -1)
-        c.slab('framing', X(at_cx - 0.9), X(at_cx + 0.9), N(at_cn - 3.6), N(at_cn - 1.4),
-               Y(10.35), Y(10.65), module=1.2)
+        oak_deck(X(at_cx - 0.9), X(at_cx + 0.9), N(at_cn - 3.6), N(at_cn - 1.4),
+               Y(10.35), Y(10.65))
         c.slab('terrace', X(at_cx - 2.3), X(at_cx + 2.3), N(at_cn - 1.5), N(at_cn + 1.5),
                Y(14.9), Y(15.35), module=1.6)
         for side_z in (-1.45, 1.45):
@@ -1260,7 +1263,7 @@ def compose(c):
         ang = j * 1.1 + 0.3
         oriented_pane(wt_wx + wt_r * ap12 * math.cos(ang), Y(24.5 + j * 1.7),
                       wt_wn + wt_r * ap12 * math.sin(ang), ang, 0.22 * rs, 0.56 * sy, thick=0.14)
-    c.drum('dress', wt_wx, wt_wn, Y(35.1), Y(38.0), 0.055 * rs, 0.03 * rs, sides=6)
+    ring_drum('dress', wt_wx, wt_wn, Y(35.1), Y(38.0), 0.055 * rs, 0.03 * rs, sides=6)
 
     # 7e. MICHAELSTURM (South projecting red-sandstone Gothic bay/oriel tower — OSM 296628896)
     mt_wx, mt_wn = X(-18.9), N(-4.6)
@@ -1299,8 +1302,8 @@ def compose(c):
         c.run('gate', 'x', X(tt_cx), N(tn1), tt_L * sx, Y(20.2), Y(23.8), 0.46 * rs, voids_tt, grade='standard')
         c.shell('gate', X(tx0), X(tx1), N(tn0), N(tn1), Y(20.2), Y(23.8), 0.44 * rs, faces='lr', grade='standard')
         pointed_pane('x', X(tt_cx), N(tn0 + 0.14), Y(20.2), Y(22.1), Y(23.0), 0.88 * sx, -1)
-        c.slab('framing', X(tt_cx - 1.0), X(tt_cx + 1.0), N(tn0 - 2.3), N(tn0 + 0.05),
-               Y(20.15), Y(20.42), module=1.1)
+        oak_deck(X(tt_cx - 1.0), X(tt_cx + 1.0), N(tn0 - 2.3), N(tn0 + 0.05),
+               Y(20.15), Y(20.42))
         facade_run('x', tx0, tx1, tn0, 23.8, 31.3, bays=3, levels=2, side=-1, crenel_top=True)
         facade_run('x', tx0, tx1, tn1, 23.8, 31.3, bays=3, levels=2, side=1, crenel_top=True)
         facade_run('z', tn0, tn1, tx0, 23.8, 31.3, bays=2, levels=2, side=-1, crenel_top=True)

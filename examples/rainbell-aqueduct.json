@@ -1,0 +1,10 @@
+{
+  "product": "rainbell-aqueduct",
+  "variant": "kingfisher",
+  "seed": 12,
+  "parameters": {
+    "petals": 10,
+    "twist": 0.24,
+    "grade": 7
+  }
+}

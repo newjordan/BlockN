@@ -39,6 +39,12 @@ def form(name, description, defaults, variants, required, *, lines, size, ratios
               **{key: list(span) for key, span in (ratios or {}).items()},
               **{key: [low, high] for key, (_, low, high) in controls.items()},
               "sonnet": {key: list(options) for key, options in lines.items()}, **rules}
+    # A wall .48–.85 m thick has no whole-metre solution. Keep its grid
+    # through the final request rounding rather than snapping it to 0 or 1.
+    precision = {k: 2 for k, (low, high) in size.items()
+                 if low != int(low) or high != int(high)}
+    if precision:
+        stated['reroll_precision'] = {**precision, **rules.get('reroll_precision', {})}
     return Form(name, description, tuple(defaults), tuple(variants), frozenset(required),
                 {key: default for key, (default, _, _) in controls.items()}, tuple(lines), stated)
 
@@ -57,10 +63,15 @@ def _ratios(rules):
 
 
 def roll(form, rng):
-    """Sample a whole-metre envelope and controls the form's own ratios accept."""
+    """Sample on the form's dimension grid, respecting its own ratios."""
     rules = form.rules
+    scales = {k: 10 ** rules.get('reroll_precision', {}).get(k, 0) for k in SIZES}
     for _ in range(400):
-        size = {name: rng.randint(math.ceil(rules[name][0]), math.floor(rules[name][1])) for name in SIZES}
+        size = {}
+        for name, scale in scales.items():
+            low, high = rules[name]
+            value = rng.randint(math.ceil(low * scale - 1e-9), math.floor(high * scale + 1e-9))
+            size[name] = value / scale if scale > 1 else value
         if all(span[0] <= size[a] / size[b] <= span[1] for (a, b), span in _ratios(rules)):
             break
     else:

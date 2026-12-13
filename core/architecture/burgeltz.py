@@ -15,6 +15,7 @@ import math
 import numpy as np
 import trimesh
 
+from . import castleworks
 from .historic import Voids, hull, oriented_profile
 
 
@@ -144,9 +145,7 @@ def compose(c):
             h_world = sy1 - sy0
             ym = (sy0 + sy1) * 0.5
             glass_cross = cw - side * t * 0.14
-            dims = (w_world + 0.04, h_world + 0.04, min(0.14, t * 0.35))
-            pos = (cx_a, ym, glass_cross) if axis == 'x' else (glass_cross, ym, cx_a)
-            c.add('light', pos, dims if axis == 'x' else (dims[2], dims[1], dims[0]))
+            castleworks.casement(c, axis, cx_a, glass_cross, sy0, sy1, w_world / 2)
             sill_c = cw + side * (t * 0.5 + 0.03)
             s_dims = (w_world + 0.22 * scale, 0.14 * sy, 0.22 * trans)
             s_pos = (cx_a, sy0 - 0.06 * sy, sill_c) if axis == 'x' else (sill_c, sy0 - 0.06 * sy, cx_a)

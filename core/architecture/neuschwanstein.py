@@ -9,6 +9,7 @@ import numpy as np
 import trimesh
 
 from .alpine_site import bedrock
+from . import castleworks
 from .historic import oriented_profile, Voids, hull
 
 
@@ -28,10 +29,6 @@ def compose(c):
         c.box(role,X(x)/c.w,Z(z)/c.d,X(w)/c.w,Z(d)/c.d,Y(lo)/c.h,Y(hi)/c.h)
     def plane(face):
         c.roof_plane('roof',[(X(x),Y(y),Z(z)) for x,y,z in face],piece=2.4,course=.75)
-    def panes(axis,along,cross,sill,spring,half,sign):
-        # Glass sits behind the dressed reveal, including the semicircular head.
-        poly=[(-half,sill),(half,sill)]+[(half*math.cos(i*math.pi/8),spring+half*math.sin(i*math.pi/8)) for i in range(9)]
-        c.mesh('light',oriented_profile(poly,.09,axis,along,cross-sign*.15))
     def face(axis,a,b,cross,lo,hi,bays,levels,role='hall',side=1,double=True):
         scale,trans=(sx,sz) if axis=='x' else (sz,sx)
         mid=(a+b)*scale/2; cross*=trans; v=Voids(Y(lo)); pitch=(hi-lo)/levels
@@ -51,7 +48,8 @@ def compose(c):
                 for offset in offsets:
                     at=center+offset
                     v.arch(at-mid,radius,sill,spring,.16,f'{j}-{k}-{offset:.2f}','dress')
-                    panes(axis,at,cross-side*.05,sill,spring,radius,side)
+                    castleworks.round_light(c, axis, at, cross-side*.15, sill, spring, radius,
+                                            transom=.39 if j > 0 and (palas or paired) else None)
                     if palas or paired:
                         detail(at,sill-.11,.23,2*radius+.31,.22,.48)
                         for direction in (-1,1):
@@ -59,10 +57,6 @@ def compose(c):
                             for k0 in range(2):
                                 detail(jamb,sill+(k0+.5)*(spring-sill)/2,.19,.19,(spring-sill)/2,.25)
                             detail(jamb,spring-.14,.23,.33,.20,.38)
-                        if j>0:
-                            # A real transom inside the reveal; do not paint it on the facade.
-                            pos=(at,sill+.39*(spring-sill),cross-side*.10); dims=(2*radius,.09,.10)
-                            c.add('framing',pos if axis=='x' else pos[::-1],dims if axis=='x' else dims[::-1])
         c.run(role,axis,mid,cross,(b-a)*scale,Y(lo),Y(hi),.44,v,grade='concept')
     def gable(axis,along,center,width,lo,peak):
         scale,trans=(sx,sz) if axis=='x' else (sz,sx)
@@ -160,7 +154,7 @@ def compose(c):
     def niche(axis,at,cross,sill,spring,half,sign):
         scale,trans=(sx,sz) if axis=='x' else (sz,sx)
         depth=cross*trans+sign*.23
-        panes(axis,at*scale,depth+sign*.18,Y(sill),Y(spring),half*scale,sign)
+        castleworks.round_light(c, axis, at*scale, depth+sign*.03, Y(sill), Y(spring), half*scale)
         c.arch_head('dress',axis,at*scale,depth,.38,half*scale,Y(spring),.18)
         for side in (-1,1):
             for j in range(2):

@@ -96,7 +96,7 @@ def _request_from_args(args: argparse.Namespace) -> BuildRequest:
         width=args.width,
         height=args.height,
         depth=args.depth,
-        style=args.style,
+        style=args.style or "contemporary",
         detail=args.detail or "standard",
         variant=args.variant,
         bays=args.bays,
@@ -113,6 +113,10 @@ def _request_from_args(args: argparse.Namespace) -> BuildRequest:
             if getattr(request, name) is None:
                 setattr(request, name, getattr(sampled, name))
         request.variant, request.detail = sampled.variant, sampled.detail
+        request.style = args.style or sampled.style
+        if args.openings == "auto":
+            request.openings = sampled.openings
+        request.parameters = {**sampled.parameters, **request.parameters}
     if getattr(args, "profile", None):
         text = args.profile.strip()
         request.profile = json.loads(text) if text.startswith("{") else text
@@ -595,9 +599,9 @@ def _add_request_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--depth", type=float)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--age", type=float, default=None, help="Surface age from 0 (new) to 1 (centuries); default 0.35")
-    parser.add_argument("--style", choices=("contemporary", "classical", "industrial", "timber"), default="contemporary")
+    parser.add_argument("--style", choices=("contemporary", "classical", "industrial", "timber"))
     parser.add_argument("--detail", choices=("concept", "standard", "presentation"))
-    parser.add_argument("--randomize", action="store_true", help="Reroll the historic form's unset controls using --seed")
+    parser.add_argument("--randomize", action="store_true", help="Reroll the product's unset controls using --seed")
     parser.add_argument("--variant", default="auto", help="Product-specific variant")
     parser.add_argument("--openings", default="auto", help="Product-specific opening mode")
     parser.add_argument("--bays", type=int)
@@ -616,7 +620,7 @@ def _handle_agent(args: argparse.Namespace) -> int:
             print(json.dumps({
                 "schema_version": "blockn.agent/v1",
                 "recipe_schema": SCHEMA,
-                "commands": ["craft", "roll", "sonnet", "agent schema", "agent series", "agent build"],
+                "commands": ["craft", "roll", "explore", "sonnet", "agent schema", "agent series", "agent build"],
                 "limits": {"buildings": 24, "parts_per_building": 8, "placements": 30000},
                 "example": {"schema_version": SCHEMA, "buildings": [{
                     "id": "rotunda", "request": {"product": "classical-rotunda", "variant": "corinthian"},
@@ -684,11 +688,28 @@ def build_parser() -> argparse.ArgumentParser:
 
     make = sub.add_parser("make", aliases=["primitive"], help="Produce an architecture primitive or assembly")
     _add_make_arguments(make)
-    roll = sub.add_parser("roll", help="Print a seeded historic build request as JSON without building it")
+    section = sub.add_parser("section", help="Cut a measured SVG plan or section through the compiled members")
+    _add_request_arguments(section)
+    section.add_argument("--axis", choices=("x", "y", "z"), default="y", help="Cut normal; y gives a floor plan")
+    section.add_argument("--at", type=float, help="World coordinate in metres (default: midplane)")
+    section.add_argument("--cut-only", action="store_true", help="Omit the faint surface projection; pure vectors")
+    section.add_argument("--out", type=Path, required=True, help="SVG drawing path")
+    roll = sub.add_parser("roll", help="Print a seeded catalog build request as JSON without building it")
     roll.add_argument("product")
     roll.add_argument("--seed", type=int, default=0)
     roll.add_argument("--variant", help="Keep a particular variant while rerolling other controls")
     roll.add_argument("--detail", choices=("concept", "standard", "presentation"))
+
+    explore = sub.add_parser("explore", help="Audit seeded builds and print a diverse, replayable shortlist")
+    explore.add_argument("product")
+    explore.add_argument("--seed", type=int, default=0)
+    explore.add_argument("--count", type=int, default=1, help="Distinct designs to select (1–24)")
+    explore.add_argument("--candidates", type=int, help="Build this many consecutive seeds (default: twice count, max 64)")
+    explore.add_argument("--max-members", type=int, default=30000, help="Combined member budget (max 30000)")
+    explore.add_argument("--variant")
+    explore.add_argument("--detail", choices=("concept", "standard", "presentation"), default="concept")
+    explore.add_argument("--param", action="append", type=_parse_parameter, metavar="KEY=VALUE")
+    explore.add_argument("--report", type=Path, help="Save measurements and rejections as JSON")
 
     build = sub.add_parser("build", help="Build a request JSON or recompile an architecture document")
     build.add_argument("request", type=Path)
@@ -790,9 +811,24 @@ def main(argv: list[str] | None = None) -> int:
             return _handle_architects(args)
         if args.command in {"make", "primitive"}:
             return _handle_make(args)
+        if args.command == "section":
+            from core.architecture.section import export_section
+            result = _build_architecture(_request_from_args(args))
+            print(export_section(result, args.out, axis=args.axis, at=args.at, context=not args.cut_only))
+            return int(result.quality.status == "fail")
         if args.command == "roll":
             from core.architecture.historic import roll_request
             print(json.dumps(roll_request(args.product, args.seed, variant=args.variant, detail=args.detail).to_dict(), indent=2))
+            return 0
+        if args.command == "explore":
+            from core.architecture import explore
+            with redirect_stdout(io.StringIO()):
+                audit = explore(args.product, args.count, args.seed, candidates=args.candidates, variant=args.variant,
+                                detail=args.detail, parameters=_parameter_dict(args.param), max_members=args.max_members)
+            if args.report:
+                args.report.parent.mkdir(parents=True, exist_ok=True)
+                args.report.write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(audit["recipe"], indent=2))
             return 0
         if args.command == "sonnet":
             return _handle_sonnet(args)

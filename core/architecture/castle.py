@@ -14,13 +14,18 @@ from __future__ import annotations
 import math
 import sys
 
+from . import castleworks
 from .historic import (Composer, Form, TAU, Voids, batter, clamp, extent, hull, rotation, sector_mesh,
                        taper, unmirrored)
 from .schema import ArchitectInfo
 
-ARCHITECT = ArchitectInfo("castle", "1.0.0", "Castle Architect")
+ARCHITECT = ArchitectInfo("castle", "1.2.0", "Castle Architect")
 STYLE = "norman"
 KINDS = {
+    "chamber_board": "slab", "chamber_joist": "beam", "chamber_ledger": "beam",
+    "chamber_shaft": "column", "chamber_hood": "entablature", "chamber_wedge": "arch",
+    "casement": "beam", "light": "window", "light_sill": "entablature",
+    "portal_shaft": "column", "portal_dress": "pier", "archivolt": "arch", "portal_carving": "ornament",
     "core_fill": "core",
     "plinth": "foundation", "motte": "foundation",
     "keep_wall": "wall", "inner_wall": "wall", "cross_wall": "wall", "corner_turret": "wall",
@@ -56,6 +61,12 @@ FORMS = {form.name: form for form in (
 )}
 STONE_DARK = (150, 142, 128, 255)
 PALETTE = {
+    "chamber_shaft": (176, 133, 95, 255), "chamber_hood": (236, 219, 184, 255),
+    "chamber_wedge": (181, 145, 104, 255), "chamber_board": (156, 115, 77, 255),
+    "chamber_joist": (119, 81, 48, 255), "chamber_ledger": (119, 81, 48, 255),
+    "casement": (129, 86, 52, 255), "light": (52, 84, 95, 255), "light_sill": (230, 218, 189, 255),
+    "portal_shaft": (181, 148, 106, 255), "portal_dress": (237, 218, 179, 255),
+    "archivolt": (182, 144, 102, 255), "portal_carving": (246, 220, 173, 255),
     "core_fill": (132, 124, 110, 255), "plinth": STONE_DARK, "corbel": STONE_DARK, "motte": (96, 112, 72, 255),
     "roof": (86, 92, 104, 255), "portcullis": (60, 56, 52, 255), "mast": (120, 86, 58, 255),
     "bridge": (120, 86, 58, 255), "banner": (170, 30, 36, 255),
@@ -65,6 +76,11 @@ PALETTE = {
 # oak floors, stairs and drawbridges, lead on the boarded keep roofs, slated
 # tower cones, and a shingled cedar cap on the clasping turrets.
 SUBSTANCES = {
+    "chamber_shaft": "sandstone", "chamber_wedge": "sandstone",
+    "chamber_board": "oak", "chamber_joist": "oak", "chamber_ledger": "oak",
+    "casement": "oak", "light": "window-glass", "light_sill": "limestone",
+    "portal_shaft": "sandstone", "portal_dress": "limestone", "archivolt": "sandstone",
+    "portal_carving": "limestone",
     "core_fill": "flint",
     "plinth": "limestone",
     "motte": "earth-fill",
@@ -292,6 +308,7 @@ class Castle(Composer):
             length, outer = 2 * (half - s), sign * (depth - q)
             voids = voids or lights(length, face)
             self.run("keep_wall", axis, 0, outer - sign * t / 2, length, yp, yw, t, voids, face=face)
+            castleworks.dress_lights(self, voids, axis, 0, outer, sign)
             # Rubble core behind the facing, kept open behind every light.
             inner = sign * (depth - q - thick)
             for y0, y1, back in ((0, eave - .4, inner), (eave - .4, yw - .3, inner + sign * t)):
@@ -693,6 +710,7 @@ class Castle(Composer):
         chapel = Voids(yp)
         chapel.arch(0, .35, f1 + .45 * (yf - f1), f1 + .45 * (yf - f1) + 1.1, .22, "fore.light", "window_arch")
         self.run("forebuilding", "x", (x0 + x1) / 2, z0 + t / 2, fw, yp, yf, t, chapel, face="front")
+        castleworks.dress_lights(self, chapel, "x", (x0 + x1) / 2, z0, -1)
         door_z = -(hz + p + stair_w / 2)
         left_z0, left_z1 = z0 + t, -(hz - q)
         entry = Voids(yp)
@@ -894,7 +912,7 @@ class Castle(Composer):
                 self.crenellate("merlon", "z", z0 + tp, z1 - (tp if "b" in faces else 0), cross, y + height,
                                 tp, merlon, crenel, height, grade=grade)
 
-    def gate_tower(self, cx, front, width, depth, y0, top, half, grade=None):
+    def gate_tower(self, cx, front, width, depth, y0, top, half, grade=None, *, open_passage=False):
         """Rectangular gate tower with a round-arched, barrel-vaulted passage along Z."""
         start, t, ring = len(self.placements), self.T, .32
         half, spring = self.door(half, y0, y0 + 2.3)
@@ -903,9 +921,10 @@ class Castle(Composer):
             voids = Voids(y0)
             voids.arch(0, half, y0, spring, ring, f"gate.{face}", "gate_arch")
             if face == "front":
-                sill = y0 + .62 * (top - y0)
-                voids.arch(0, .3, sill, sill + 1.0, .22, "gate.chamber", "window_arch")
+                castleworks.chamber(self, voids, front, width, depth, spring + half + ring, top)
             self.run("gate_tower", "x", 0, z, width, y0, top, t, voids, grade, face=face)
+            if face == "front":
+                castleworks.portal(self, front, y0, spring, half)
         for sign in (-1, 1):
             self.run("gate_tower", "z", front + depth / 2, sign * (width / 2 - t / 2), depth - 2 * t,
                      y0, top, t, None, grade, face="left" if sign < 0 else "right")
@@ -918,6 +937,9 @@ class Castle(Composer):
                            register="barrel vault")
         self.ashlar("tower_deck", (0, top - .15, front + depth / 2), (width - 2 * t, .3, depth - 2 * t), grade=grade)
         self.battlement(x0, x1, front, back, top, .9, 1.3, .7, grade=grade)
+        if open_passage:  # An open civic passage, e.g. the Rainwright court.
+            self.shift(start, cx, 0)
+            return
         # Portcullis hangs half raised in its slot behind the outer arch.
         z, foot = front + t + .25, y0 + 1.3
         if self.player is not None:
@@ -1017,7 +1039,7 @@ def rule_checks(document, form):
     by_role = {}
     for p in placements:
         by_role.setdefault(p.role, []).append(p)
-    checks = []
+    checks = list(castleworks.checks(placements))
     faces = {}
     for p in by_role.get("plinth", []):
         faces.setdefault(p.parameters.get("host_id"), []).append(p)

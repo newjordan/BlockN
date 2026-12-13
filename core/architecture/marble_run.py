@@ -377,7 +377,11 @@ class _Composer:
         self.wall_h = min(0.48, max(0.3, self.h * 0.042))
         self.bed_h = min(0.26, max(0.16, self.h * 0.022))
         self.pier_w = min(1.1, max(0.52, self.channel_w * 0.64))
-        self.marble_r = min(0.9, max(0.58, self.channel_w * 0.52))
+        self.wall_t = min(0.3, self.channel_w * 0.24)
+        self.half_bed = (self.channel_w - self.wall_h * 0.2) * 0.5
+        # Fit the ball between the inner faces with running clearance. One
+        # marble is still a single piece of cut stone, even on a wide canal.
+        self.marble_r = min(.70, .92 * (self.half_bed - self.wall_t/2))
         self.root = None
 
     def add(self, role, position, dimensions, block_type="CUBE", **params):
@@ -491,8 +495,7 @@ class _Composer:
                     unit="profile_course", course=index, host_id=host,
                 )
 
-        half_bed = (self.channel_w - self.wall_h * 0.2) * 0.5
-        wall_t = min(0.3, self.channel_w * 0.24)
+        half_bed, wall_t = self.half_bed, self.wall_t
         along = spacing * 1.05
         for i, point in enumerate(path):
             tangent = path[(i + 1) % len(path)] - path[i - 1]
@@ -543,6 +546,9 @@ class _Composer:
         start, _tangent = point_on_loop(ride, length, 0.0)
         # Icosahedron keeps phosphor feature edges; a smooth sphere vanishes.
         marble = trimesh.creation.icosphere(subdivisions=0, radius=self.marble_r)
+        # Put a vertex on the bed. The default orientation floats above it
+        # by 15% of the radius; keep the facets for the phosphor renderer.
+        marble.apply_transform(trimesh.geometry.align_vectors(marble.vertices[0], [0., -1., 0.]))
         marble.apply_translation(tuple(float(value) for value in start))
         self.sculpt("marble", marble, construction="riding marble")
 

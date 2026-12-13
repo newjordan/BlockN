@@ -1,0 +1,10 @@
+{
+  "schema_version": "blockn.kitbash/v1",
+  "columns": 3,
+  "spacing": 8,
+  "buildings": [
+    {"id": "palace", "request": {"product": "rainbell-palace", "variant": "kingfisher", "seed": 1}},
+    {"id": "crossing", "request": {"product": "rainbell-crossing", "variant": "firelily", "seed": 4}},
+    {"id": "harbour", "request": {"product": "rainbell-harbour", "variant": "kingfisher", "seed": 70}}
+  ]
+}

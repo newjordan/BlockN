@@ -22,7 +22,9 @@ class ClassicalGUITests(unittest.TestCase):
         self.assertEqual(panel.age_spinbox.value(), 0.35)
         self.assertEqual((panel.age_spinbox.minimum(), panel.age_spinbox.maximum()), (0.0, 1.0))
         self.assertEqual(panel.classical_order_combo.count(), 6)
-        self.assertEqual(panel.classical_form_combo.count(), 51)
+        from core.architecture import list_products
+        names = [panel.classical_form_combo.itemData(i) for i in range(panel.classical_form_combo.count())]
+        self.assertCountEqual(names, [spec['name'] for spec in list_products()])
         for product, (_, size, _) in FORMS.items():
             panel.classical_form_combo.setCurrentIndex(panel.classical_form_combo.findData(product))
             self.assertEqual((panel.width_spinbox.value(), panel.height_spinbox.value(), panel.depth_spinbox.value()), size)
@@ -35,6 +37,23 @@ class ClassicalGUITests(unittest.TestCase):
         self.assertTrue(panel.form_levels.isEnabled())
         panel.classical_form_combo.setCurrentIndex(0)
         self.assertFalse(panel.classical_tuning_group.isHidden())
+        panel.close()
+
+    def test_catalog_draw_keeps_fractional_dimensions_and_unexposed_rules(self):
+        from unittest.mock import patch
+        from core.architecture import roll_request
+        from gui.panels import GenerationPanel
+        panel = GenerationPanel()
+        combo = panel.classical_form_combo
+        for name in ('facade', 'rainbell-aqueduct', 'victorian-terrace', 'iwan-court'):
+            combo.setCurrentIndex(combo.findData(name))
+            with patch('gui.panels.random.randint', return_value=41):
+                panel._on_randomize_controls()
+            expected = roll_request(name, 41)
+            self.assertEqual(panel.draw_for_generation(41), expected.to_dict())
+            self.assertEqual((panel.width_spinbox.value(), panel.depth_spinbox.value()),
+                             (expected.width, expected.depth))
+            self.assertEqual(panel.draw_for_generation(42), {})
         panel.close()
 
     def test_timberwright_controls_generate_a_house_not_a_classical_order(self):

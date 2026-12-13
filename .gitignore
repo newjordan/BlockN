@@ -80,6 +80,13 @@ desktop.ini
 
 # Scene saves (user-generated)
 *.json
+!examples/rainwright.json
+!examples/rainbell-keep.json
+!examples/rainbell-aqueduct.json
+!examples/rainbell-castle.json
+!examples/rainbell-cathedral.json
+!examples/rainbell-temple.json
+!examples/rainbell-village.json
 !test_*.json
 !*_test_*.json
 
@@ -189,3 +196,8 @@ coverage.xml
 !/examples/byzantine-plans.json
 !/examples/architecture-sonnets.json
 !/examples/architecture-sonnets-stone.json
+
+# Locally rendered architecture studies and replayable seed galleries
+/builds/rainwright/
+/builds/seed-atlas/
+/builds/catalog-studies/

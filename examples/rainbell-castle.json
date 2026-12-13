@@ -1,0 +1,9 @@
+{
+  "product": "rainbell-castle",
+  "variant": "firelily",
+  "seed": 37,
+  "parameters": {
+    "petals": 8,
+    "twist": 0.28
+  }
+}

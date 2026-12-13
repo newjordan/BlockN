@@ -227,7 +227,7 @@ class Stupa(Poem):
         pitch = (spire - .35) / count
         for k in range(count):
             seat = y + pitch * (k + 1) - thick
-            self.drum("yasti", 0, 0, y + pitch * k, seat, .15, .15, 10, member="mast", ring=k)
+            self.lathe("yasti", 0, 0, [(y + pitch * k, .15), (seat, .15)], sides=10, member="mast", ring=k)
             r = widest * (1 - .7 * k / count)
             self.drum("chattra", 0, 0, seat, seat + thick, r, .55 * r, ring=k)
         self.drum("yasti", 0, 0, self.h - .35, self.h, .12, .03, 10, member="finial")

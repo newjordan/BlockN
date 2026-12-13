@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from copy import deepcopy
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -127,10 +128,23 @@ def list_architects() -> List[Dict[str, Any]]:
 def list_products() -> List[Dict[str, Any]]:
     """Return every built-in product, including the classical adapter."""
 
-    return [*builtin.list_products(), deepcopy(CLASSICAL_PRODUCT), *classical_forms.list_products(),
+    products = [*builtin.list_products(), deepcopy(CLASSICAL_PRODUCT), *classical_forms.list_products(),
             *cathedral.list_products(), *historic.list_products(), *marble_run.list_products(),
             *timberwright.list_products(), *persian.list_products(), *victorian.list_products(),
             *settlement.list_products()]
+    return [_with_reroll(item) for item in products]
+
+
+def _with_reroll(item):
+    item.setdefault("reroll", {"command": f"blockn roll {item['name']}", "seeded": True})
+    return item
+
+
+@cache
+def _catalog_index():
+    # The descriptors include nested mutable defaults. Keep this private;
+    # a roll needs one detached entry, not hundreds of fresh descriptors.
+    return {item["name"]: item for item in list_products()}
 
 
 def describe_product(name: str) -> Dict[str, Any]:
@@ -145,11 +159,13 @@ def describe_product(name: str) -> Dict[str, Any]:
     normalized = canonical_product_name(name)
     if normalized == "classical-temple":
         normalized = "classical-building"
-    catalog = list_products()
-    for descriptor in catalog:
-        if descriptor["name"] == normalized:
-            return descriptor
-    choices = ", ".join(str(descriptor["name"]) for descriptor in catalog)
+    found = historic.style_for(normalized)
+    if found:
+        return historic.descriptor(*found)
+    catalog = _catalog_index()
+    if normalized in catalog:
+        return deepcopy(catalog[normalized])
+    choices = ", ".join(catalog)
     raise ValueError(f"unknown product '{name}'; expected one of: {choices}")
 
 

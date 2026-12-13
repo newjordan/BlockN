@@ -63,9 +63,12 @@ class GenerationThread(QThread):
         error_message = ""
 
         try:
-            width = int(self.params["width"])
-            height = int(self.params["height"])
-            depth = int(self.params["depth"])
+            width, height, depth = (float(self.params[key]) for key in ("width", "height", "depth"))
+            draw = self.params.get("draw", {})
+            extra = draw.get("parameters", {})
+            order = self.params.get("classical_order", "Random").lower()
+            if order == 'random':
+                order = draw.get('variant', order)
             seed = self.params["seed"]
             age = float(self.params.get("age", 0.35))
 
@@ -77,13 +80,13 @@ class GenerationThread(QThread):
                 from core.architecture.marble_run import PRODUCT as MARBLE_PRODUCT
                 from core.architecture.timberwright import PRODUCT as TIMBER_PRODUCT
                 from core.architecture.settlement import PRODUCT_NAMES as SETTLEMENT_PRODUCTS
-                from core.architecture import historic
+                from core.architecture import historic, victorian
                 if product in SETTLEMENT_PRODUCTS:
                     result = build(BuildRequest(
                         product=product, width=width, depth=depth, seed=seed or 0,
                         variant=self.params.get("settlement_variant") or "auto",
                         detail=self.params.get("form_detail", "concept"),
-                        age=age,
+                        age=age, parameters=extra,
                     ))
                     if result.quality.status == "fail":
                         raise ValueError("; ".join(
@@ -101,7 +104,11 @@ class GenerationThread(QThread):
                     return
                 found = historic.style_for(product)
                 from core.architecture.persian import PRODUCT as PERSIAN_PRODUCT
-                if product == TIMBER_PRODUCT:
+                catalog = self.params.get('catalog_form', False)
+                if catalog:
+                    variant = self.params.get('historic_style') or 'auto'
+                    design_params = {}
+                elif product == TIMBER_PRODUCT:
                     variant = self.params.get("timber_variant", "auto")
                     design_params = self.params.get("timber_parameters", {})
                 elif product == PERSIAN_PRODUCT:
@@ -112,25 +119,30 @@ class GenerationThread(QThread):
                     design_params = self.params.get("cathedral_parameters", {})
                 else:
                     variant = ("auto" if product in MASONRY_FORMS or product == MARBLE_PRODUCT
-                               else self.params.get("classical_order", "Random").lower())
+                               else order)
                     design_params = {}
+                bays = self.params.get('form_bays', 5)
+                levels = self.params.get('form_levels', 2)
+                if found:
+                    variant = self.params.get('historic_style') or 'auto'
+                    bays = bays if 'bays' in found[1].controls else None
+                    levels = levels if 'levels' in found[1].controls else None
+                elif catalog:
+                    if product == victorian.PRODUCT:
+                        height = None  # ridge height follows the roof pitch and storeys
+                else:
+                    if product == PERSIAN_PRODUCT:
+                        bays = None
+                    if product not in {'classical-aqueduct', MARBLE_PRODUCT, TIMBER_PRODUCT}:
+                        levels = None
+                if variant in ('auto', 'random'):
+                    variant = draw.get('variant', variant)
+                style = 'timber' if product == TIMBER_PRODUCT else 'persian' if product == PERSIAN_PRODUCT else 'classical'
                 result = build(BuildRequest(
                     product=product, width=width, height=height, depth=depth, seed=seed or 0,
-                    variant=self.params.get("historic_style") or "auto",
-                    detail=self.params.get("form_detail", "standard"),
-                    bays=self.params.get("form_bays") if "bays" in found[1].controls else None,
-                    levels=self.params.get("form_levels") if "levels" in found[1].controls else None,
-                    age=age,
-                )) if found else build(BuildRequest(
-                    product=product, width=width, height=height, depth=depth,
-                    seed=seed or 0,
-                    style="timber" if product == TIMBER_PRODUCT else "persian" if product == PERSIAN_PRODUCT else "classical",
-                    variant=variant,
-                    detail=self.params.get("form_detail", "standard"),
-                    bays=self.params.get("form_bays", 5),
-                    levels=self.params.get("form_levels", 2) if product in {"classical-aqueduct", MARBLE_PRODUCT, TIMBER_PRODUCT} else None,
-                    parameters=design_params,
-                    age=age,
+                    style=draw.get('style', 'contemporary' if catalog else style), variant=variant,
+                    detail=self.params.get('form_detail', 'standard'), openings=draw.get('openings', 'auto'),
+                    bays=bays, levels=levels, parameters={**extra, **design_params}, age=age,
                 ))
                 if result.quality.status == "fail":
                     raise ValueError("; ".join(c.message for c in result.quality.checks if c.status == "fail"))
@@ -146,14 +158,15 @@ class GenerationThread(QThread):
                 if product == PERSIAN_PRODUCT:
                     court = result.document.request
                     rules = {"order": court.variant, "typology": f"Iwan court / {court.parameters['finish']}", "bays": None}
-                if found:
+                if found or catalog:
+                    details = result.document.metadata.get(f"{result.document.architect.id}_rules", {})
                     rules = {"order": result.document.request.variant,
-                             "typology": result.document.metadata[f"{found[0].ARCHITECT.id}_rules"]["typology"],
+                             "typology": details.get('typology', product.replace('-', ' ').title()),
                              "bays": result.document.request.bays}
                 self.generation_finished.emit(result.scene, "", {
                     "order": rules.get("order"),
                     "variant_label": ("plan" if product in {TIMBER_PRODUCT, PERSIAN_PRODUCT} else
-                                      "style" if product == CATHEDRAL_PRODUCT or found else "order"),
+                                      "style" if product == CATHEDRAL_PRODUCT or found or catalog else "order"),
                     "typology": rules.get("typology"),
                     "bays": rules.get("bays"),
                     "detail": result.document.request.detail,
@@ -169,7 +182,7 @@ class GenerationThread(QThread):
                 and value is not None}
             result = build(BuildRequest(product="classical-building", width=width,
                 height=height, depth=depth, seed=seed or 0,
-                variant=self.params.get("classical_order", "Random").lower(),
+                variant=order,
                 detail=self.params.get("form_detail", "standard"), parameters=temple_parameters,
                 age=age))
             if result.quality.status != "pass":
@@ -402,9 +415,9 @@ class MainWindow(QMainWindow):
 
     def handle_generate_request(
         self,
-        width: int,
-        height: int,
-        depth: int,
+        width: float,
+        height: float,
+        depth: float,
         seed: Optional[int],
         classical_order: str,
         classical_preset: str,
@@ -434,8 +447,10 @@ class MainWindow(QMainWindow):
             "seed": seed,
             "classical_order": classical_order,
             "classical_form": self.generation_panel.classical_form_combo.currentData(),
-            "form_bays": self.generation_panel.form_bays.value(),
-            "form_levels": self.generation_panel.form_levels.value(),
+            "draw": self.generation_panel.draw_for_generation(seed),
+            "catalog_form": self.generation_panel.classical_form_combo.currentData() in self.generation_panel.catalog_forms,
+            "form_bays": self.generation_panel.form_bays.value() if self.generation_panel.form_bays.isEnabled() else None,
+            "form_levels": self.generation_panel.form_levels.value() if self.generation_panel.form_levels.isEnabled() else None,
             "form_detail": self.generation_panel.form_detail.currentText(),
             "cathedral_style": self.generation_panel.cathedral_style.currentData(),
             "cathedral_parameters": self.generation_panel.cathedral_parameters(),

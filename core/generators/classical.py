@@ -1190,6 +1190,12 @@ def _add_foundation_apron(
     toe_depth = _clamp(member_width * 0.20, 0.20, 0.60)
     threshold_depth = _clamp(member_width * 0.18, 0.18, 0.45)
 
+    from core.temple_masonry import paving
+
+    def pave(x, y, z, dimensions, color, parameters):
+        dx, dy, dz = dimensions
+        return paving(scene, x-dx/2, x+dx/2, z-dz/2, z+dz/2, y, dy, color=color, **parameters)
+
     blocks_added = 0
     threshold_blocks = 0
 
@@ -1197,8 +1203,7 @@ def _add_foundation_apron(
         nonlocal blocks_added
         if dimensions[0] <= 0.05 or dimensions[1] <= 0.01 or dimensions[2] <= 0.05:
             return
-        _add_cube(
-            scene,
+        blocks_added += pave(
             center_x,
             apron_height / 2.0,
             center_z,
@@ -1206,7 +1211,6 @@ def _add_foundation_apron(
             APRON_COLOR,
             parameters={"order": order_name, "element": "foundation_apron", "apron_role": apron_role},
         )
-        blocks_added += 1
 
     entrance_center_x = access_metrics.get("entrance_center_x")
     entrance_width = float(access_metrics.get("entrance_width", 0.0) or 0.0)
@@ -1250,8 +1254,7 @@ def _add_foundation_apron(
                 "front_toe",
             )
 
-        _add_cube(
-            scene,
+        threshold_blocks += pave(
             float(entrance_center_x),
             podium_top_y + threshold_height / 2.0,
             podium_z_max - threshold_depth / 2.0,
@@ -1259,7 +1262,6 @@ def _add_foundation_apron(
             THRESHOLD_COLOR,
             parameters={"order": order_name, "element": "doorway_threshold", "threshold_side": "front"},
         )
-        threshold_blocks += 1
 
     side_exit_center_z = access_metrics.get("side_exit_center_z")
     side_exit_width = float(access_metrics.get("side_exit_width", 0.0) or 0.0)
@@ -1321,8 +1323,7 @@ def _add_foundation_apron(
             f"{side}_toe",
         )
 
-        _add_cube(
-            scene,
+        threshold_blocks += pave(
             threshold_x,
             podium_top_y + threshold_height / 2.0,
             float(side_exit_center_z),
@@ -1330,7 +1331,6 @@ def _add_foundation_apron(
             THRESHOLD_COLOR,
             parameters={"order": order_name, "element": "doorway_threshold", "threshold_side": threshold_side},
         )
-        threshold_blocks += 1
 
     if "left" in egress_points:
         add_side_apron("left", access_metrics.get("left_stair_outer_x"))

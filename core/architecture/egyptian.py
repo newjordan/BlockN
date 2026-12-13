@@ -261,7 +261,11 @@ class Temple(Composer):
                 self.drum_course(x, z, ya + (yb - ya) * u0, ya + (yb - ya) * u1,
                                  ra + (rb - ra) * u0, ra + (rb - ra) * u1, course, order)
                 course += 1
-        self.member("abacus", x - block, x + block, floor + .97 * h, height, z - block, z + block, order=order)
+        # Divide a broad bearing along the beam, keeping its full depth.
+        n = math.ceil(2 * block / 2.5)
+        for i in range(n):
+            self.member("abacus", x + block * (2*i/n-1), x + block * (2*(i+1)/n-1),
+                        floor + .97 * h, height, z - block, z + block, order=order)
 
     def drum_course(self, x, z, y0, y1, r0, r1, course, order, sides=16):
         """One course of a column. A great drum is too wide for one stone, so it is laid as

@@ -224,7 +224,7 @@ def build_document(request):
 
 def random_controls(product, rng):
     width = rng.randint(28, 36)
-    return {"width": width, "height": rng.randint(8, 10), "depth": round(width * rng.uniform(.79, .97)),
+    return {"width": width, "height": rng.randint(8, 10), "depth": max(23, round(width * rng.uniform(.79, .97))),
             "bays": rng.randint(4, 7)}
 
 

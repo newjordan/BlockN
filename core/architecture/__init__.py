@@ -17,6 +17,7 @@ from .schema import (
     BuildRequest,
     Placement,
 )
+from .section import export_section, section_svg
 from .historic import roll_request
 from . import sonnet
 from .service import (
@@ -27,7 +28,7 @@ from .service import (
     load_document,
     rebuild,
 )
-
+from .explore import explore
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -41,6 +42,7 @@ __all__ = [
     "build",
     "rebuild",
     "roll_request",
+    "explore",
     "sonnet",
     "list_architects",
     "load_document",
@@ -52,4 +54,6 @@ __all__ = [
     "export_mesh_artifact",
     "export_physics",
     "export_bundle",
+    "export_section",
+    "section_svg",
 ]

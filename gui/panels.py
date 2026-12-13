@@ -28,17 +28,17 @@ from PyQt5.QtWidgets import (
 from core.materials import ColorTuple
 from .theme import PHOSPHOR_COLORS
 from core.scene import Block
-from core.architecture.classical_forms import FORMS, MASONRY_FORMS, random_controls
-from core.architecture import cathedral, historic, marble_run, persian, settlement, timberwright
+from core.architecture.classical_forms import FORMS, MASONRY_FORMS
+from core.architecture import builtin, cathedral, historic, marble_run, persian, settlement, timberwright, victorian
 
 
 class GenerationPanel(QWidget):
     """Minimal generation controls for the KISS GUI."""
 
     generate_triggered = pyqtSignal(
-        int,
-        int,
-        int,
+        float,
+        float,
+        float,
         object,
         str,
         str,
@@ -102,6 +102,10 @@ class GenerationPanel(QWidget):
             "Roman town quarter: cardo, decumanus, insulae and a forum",
             Qt.ToolTipRole,
         )
+        self.catalog_forms = {item['name']: item for item in builtin.list_products() + victorian.list_products()}
+        for name, spec in self.catalog_forms.items():
+            self.classical_form_combo.addItem(name.replace('-', ' ').title(), name)
+            self.classical_form_combo.setItemData(self.classical_form_combo.count()-1, spec['description'], Qt.ToolTipRole)
         gen_layout.addWidget(self.classical_form_combo)
         self.settlement_variant = QComboBox()
         self.settlement_variant.setToolTip("Settlement plan")
@@ -198,16 +202,16 @@ class GenerationPanel(QWidget):
         self.form_controls.hide()
 
         dim_layout = QHBoxLayout()
-        self.width_spinbox = QSpinBox()
-        self.width_spinbox.setRange(1, 200)
+        self.width_spinbox = QDoubleSpinBox()
+        self.width_spinbox.setRange(.01, 200)
         self.width_spinbox.setValue(5)
 
-        self.height_spinbox = QSpinBox()
-        self.height_spinbox.setRange(1, 200)
+        self.height_spinbox = QDoubleSpinBox()
+        self.height_spinbox.setRange(.01, 200)
         self.height_spinbox.setValue(5)
 
-        self.depth_spinbox = QSpinBox()
-        self.depth_spinbox.setRange(1, 200)
+        self.depth_spinbox = QDoubleSpinBox()
+        self.depth_spinbox.setRange(.01, 200)
         self.depth_spinbox.setValue(5)
 
         dim_layout.addWidget(QLabel("Width:"))
@@ -382,6 +386,7 @@ class GenerationPanel(QWidget):
         self._on_form_changed()
 
     def _on_form_changed(self):
+        self._draw = None
         product = self.classical_form_combo.currentData()
         if product in settlement.PRODUCT_NAMES:
             self._apply_settlement_form(product)
@@ -395,9 +400,16 @@ class GenerationPanel(QWidget):
         is_persian = product == persian.PRODUCT
         self.persian_controls.setVisible(is_persian)
         self.timber_controls.setVisible(timber)
-        self.historic_style.setVisible(bool(found))
-        self.keep_historic_variant.setVisible(bool(found))
-        if found:
+        spec = self.catalog_forms.get(product)
+        self.historic_style.setVisible(bool(found or spec))
+        self.keep_historic_variant.setVisible(bool(found or spec))
+        if spec:
+            self.historic_style.clear()
+            for variant in spec['variants']:
+                if variant not in ('auto', 'random'):
+                    self.historic_style.addItem(variant.replace('-', ' ').title(), variant)
+            self.style_label.setText(spec['architect_title'])
+        elif found:
             module, form = found
             self.historic_style.clear()
             for variant in form.variants:
@@ -422,12 +434,24 @@ class GenerationPanel(QWidget):
         self.form_controls.setVisible(not legacy)
         self.classical_tuning_group.setVisible(legacy)
         self.feature_shapes_group.setVisible(legacy)
-        self.classical_order_row.setVisible(product not in MASONRY_FORMS and not (gothic or marble or timber or found or is_persian))
+        self.classical_order_row.setVisible(product not in MASONRY_FORMS and not (gothic or marble or timber or found or spec or is_persian))
         self.form_levels.setRange(1, 2 if timber else 3)
         self.form_levels.setEnabled(product in {"classical-aqueduct", marble_run.PRODUCT, timberwright.PRODUCT})
         self.form_bays.setRange(4 if gothic else 2, 7 if timber else 10 if gothic else 12)
         self.form_bays.setSingleStep(1)
-        self.form_bays.setEnabled(True)
+        self.form_bays.setEnabled(not is_persian)
+        self.form_levels.setSingleStep(1)
+        if spec:
+            defaults = spec['defaults']
+            self.height_spinbox.setEnabled(product != victorian.PRODUCT)
+            for name, widget in (('bays', self.form_bays), ('levels', self.form_levels)):
+                widget.setEnabled(name in defaults)
+                if name in defaults:
+                    widget.setValue(defaults[name])
+            if product == 'structural-grid':
+                self.form_levels.setRange(1, 4)
+            if product == victorian.PRODUCT:
+                self.form_levels.setRange(2, 3)
         if found:
             # Each form says which of bays and levels it understands, and their range.
             form = found[1]
@@ -441,7 +465,9 @@ class GenerationPanel(QWidget):
             for widget, value in zip((self.width_spinbox, self.height_spinbox, self.depth_spinbox), (14, 9, 20)):
                 widget.setValue(value)
         else:
-            if found:
+            if spec:
+                size = tuple(spec['defaults'][key] for key in ('width', 'height', 'depth'))
+            elif found:
                 size = found[1].defaults
             elif gothic:
                 size = cathedral.DEFAULTS
@@ -454,7 +480,7 @@ class GenerationPanel(QWidget):
             else:
                 size = FORMS[product][1]
             for widget, value in zip((self.width_spinbox, self.height_spinbox, self.depth_spinbox), size):
-                widget.setValue(int(value))
+                widget.setValue(value)
             if gothic:
                 self.form_bays.setValue(7)
             elif marble:
@@ -497,8 +523,8 @@ class GenerationPanel(QWidget):
     def _leave_settlement_form(self):
         self.settlement_variant.hide()
         self.height_spinbox.setEnabled(True)
-        self.width_spinbox.setMinimum(1)
-        self.depth_spinbox.setMinimum(1)
+        self.width_spinbox.setMinimum(.01)
+        self.depth_spinbox.setMinimum(.01)
         self.form_bays.show()
         self.form_bays_label.show()
 
@@ -589,94 +615,62 @@ class GenerationPanel(QWidget):
             add_dome_cap,
         )
 
+    def _variant(self, product):
+        if historic.style_for(product) or product in self.catalog_forms:
+            return self.historic_style.currentData()
+        if product in settlement.PRODUCT_NAMES:
+            return self.settlement_variant.currentData()
+        if product == timberwright.PRODUCT:
+            return self.timber_variant.currentData()
+        if product == persian.PRODUCT:
+            return self.persian_variant.currentData()
+        if product == cathedral.PRODUCT:
+            return self.cathedral_style.currentData()
+        if product not in MASONRY_FORMS and product != marble_run.PRODUCT:
+            return self.classical_order_combo.currentText().lower()
+        return 'auto'
+
+    def draw_for_generation(self, seed):
+        """Preserve unexposed controls (e.g. hand, grade) only for the matching roll."""
+        product = self.classical_form_combo.currentData()
+        draw = self._draw
+        if (draw is not None and draw.product == product and draw.seed == seed
+                and self._variant(product) in ('auto', 'random', draw.variant)):
+            return draw.to_dict()
+        return {}
+
     def _on_randomize_controls(self):
         seed = random.randint(0, 2**31 - 1)
-        self.seed_input.setText(str(seed))
         product = self.classical_form_combo.currentData()
-        if historic.style_for(product):
-            variant = self.historic_style.currentData() if self.keep_historic_variant.isChecked() else None
-            rolled = historic.roll_request(product, seed, variant=variant)
+        selectable = historic.style_for(product) or product in self.catalog_forms
+        pin = self._variant(product) if not selectable or self.keep_historic_variant.isChecked() else None
+        rolled = historic.roll_request(product, seed, variant=pin)
+        self._draw = rolled
+        self.seed_input.setText(str(seed))
+        if selectable:
             self.historic_style.setCurrentIndex(self.historic_style.findData(rolled.variant))
-            for widget, value in ((self.width_spinbox, rolled.width), (self.height_spinbox, rolled.height),
-                                  (self.depth_spinbox, rolled.depth), (self.form_bays, rolled.bays),
-                                  (self.form_levels, rolled.levels)):
-                if value is not None:
-                    widget.setValue(int(value))
-            self.form_detail.setCurrentText(rolled.detail)
-            return
-        if product in settlement.PRODUCT_NAMES:
-            controls = settlement.random_controls(product, variant=self.settlement_variant.currentData())
-            self.width_spinbox.setValue(int(controls["width"]))
-            self.depth_spinbox.setValue(int(controls["depth"]))
-            self.form_detail.setCurrentText(str(controls["detail"]))
-            return
-        if product != "classical-building":
-            # The typology owns its buildable envelope; the selected form and
-            # order stay exactly as the user set them.
-            if product == cathedral.PRODUCT:
-                controls = cathedral.random_controls()
-            elif product == marble_run.PRODUCT:
-                controls = marble_run.random_controls()
-            elif product == timberwright.PRODUCT:
-                controls = timberwright.random_controls(variant=self.timber_variant.currentData())
-            else:
-                controls = random_controls(product)
-            self.width_spinbox.setValue(int(controls["width"]))
-            self.height_spinbox.setValue(int(controls["height"]))
-            self.depth_spinbox.setValue(int(controls["depth"]))
-            self.form_bays.setValue(int(controls["bays"]))
-            self.form_detail.setCurrentText(str(controls["detail"]))
-            if controls["levels"] is not None:
-                self.form_levels.setValue(int(controls["levels"]))
-            return
-        # Keep order unchanged; randomize all other generation-facing values.
-        def _rand_int_in(spinbox: QSpinBox, low: int, high: int) -> int:
-            floor = max(low, spinbox.minimum())
-            ceil = min(high, spinbox.maximum())
-            if floor > ceil:
-                floor = spinbox.minimum()
-                ceil = spinbox.maximum()
-            return random.randint(floor, ceil)
-
-        self.width_spinbox.setValue(_rand_int_in(self.width_spinbox, 8, 32))
-        self.height_spinbox.setValue(_rand_int_in(self.height_spinbox, 6, 24))
-        self.depth_spinbox.setValue(_rand_int_in(self.depth_spinbox, 8, 32))
-
-        preset_count = self.classical_preset_combo.count()
-        if preset_count > 0:
-            self.classical_preset_combo.setCurrentIndex(random.randrange(preset_count))
-
-        front_auto = random.random() < 0.35
-        side_auto = random.random() < 0.35
-        self.classical_front_columns_spinbox.setValue(
-            0 if front_auto else random.choice([4, 6, 8, 10, 12])
-        )
-        self.classical_side_columns_spinbox.setValue(
-            0 if side_auto else random.choice([4, 6, 8, 10, 12])
-        )
-
-        self.classical_pediment_slope_spinbox.setValue(round(random.uniform(0.75, 1.35), 2))
-        self.classical_entablature_depth_spinbox.setValue(round(random.uniform(0.80, 1.30), 2))
-        self.classical_side_roof_overhang_spinbox.setValue(round(random.uniform(0.80, 1.40), 2))
-        self.classical_foundation_apron_cb.setChecked(random.random() < 0.5)
-
-        if random.random() < 0.5:
-            self.classical_wrap_min_front_span_spinbox.setValue(0.0)
-        else:
-            self.classical_wrap_min_front_span_spinbox.setValue(round(random.uniform(12.0, 28.0), 1))
-
-        if random.random() < 0.5:
-            self.classical_wrap_min_side_span_spinbox.setValue(0.0)
-        else:
-            self.classical_wrap_min_side_span_spinbox.setValue(round(random.uniform(8.0, 20.0), 1))
-
-        if random.random() < 0.5:
-            self.classical_wrap_front_coverage_spinbox.setValue(0.0)
-        else:
-            self.classical_wrap_front_coverage_spinbox.setValue(round(random.uniform(0.35, 0.85), 2))
-
-        self.classical_add_arch_portal_cb.setChecked(random.random() < 0.35)
-        self.classical_add_dome_cap_cb.setChecked(random.random() < 0.25)
+        if product in self.catalog_forms:
+            self.form_bays.setEnabled(rolled.bays is not None)
+        for widget, value in ((self.width_spinbox, rolled.width), (self.height_spinbox, rolled.height),
+                              (self.depth_spinbox, rolled.depth), (self.form_bays, rolled.bays),
+                              (self.form_levels, rolled.levels)):
+            if value is not None:
+                widget.setValue(value)
+        self.form_detail.setCurrentText(rolled.detail)
+        params = rolled.parameters
+        if product == cathedral.PRODUCT:
+            self.cathedral_choir.setValue(params['choir_bays'])
+            self.cathedral_apse.setCurrentText(str(params['apse_sides']))
+            if 'spire_ratio' in params:
+                self.cathedral_spire.setValue(params['spire_ratio'])
+        if product == 'classical-building':
+            self.classical_preset_combo.setCurrentText(params['preset'])
+            for key in ('front_columns', 'side_columns', 'pediment_slope', 'entablature_depth',
+                        'side_roof_overhang', 'wrap_min_front_span', 'wrap_min_side_span', 'wrap_front_coverage'):
+                getattr(self, f'classical_{key}_spinbox').setValue(params.get(key, 0))
+            self.classical_foundation_apron_cb.setChecked(params['foundation_apron'])
+            self.classical_add_arch_portal_cb.setChecked(params['arch_portal'])
+            self.classical_add_dome_cap_cb.setChecked(params['dome_cap'])
 
     def set_generation_pending(self, seed: Optional[int], order_hint: str, preset: str):
         seed_text = str(seed) if seed is not None else "n/a"

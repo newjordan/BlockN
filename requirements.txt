@@ -4,6 +4,7 @@
 # Core Dependencies
 numpy>=1.24.0
 trimesh>=4.0.0
+networkx>=3.0
 
 # Configuration Management
 python-dotenv>=1.0.0

@@ -1,0 +1,9 @@
+{
+  "product": "rainbell-temple",
+  "variant": "firelily",
+  "seed": 2,
+  "parameters": {
+    "petals": 12,
+    "twist": 0.33
+  }
+}

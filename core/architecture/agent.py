@@ -6,7 +6,6 @@ from dataclasses import fields
 import json
 import math
 from pathlib import Path
-import random
 import re
 import shutil
 import tempfile
@@ -192,7 +191,7 @@ def build_recipe(recipe):
 
 
 def series_recipe(count=6, seed=0, products=DEFAULT_PRODUCTS, kitbash=False, *, detail=None):
-    """Sample historic rules; preserve the legacy sampler for other products."""
+    """Draw each building with the same seeded architect as roll and make."""
     _integer(count, "count", 1, MAX_BUILDINGS)
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed must be an integer")
@@ -200,25 +199,10 @@ def series_recipe(count=6, seed=0, products=DEFAULT_PRODUCTS, kitbash=False, *, 
         raise ValueError("at least one product is required")
     if detail is not None and detail not in historic.DETAILS:
         raise ValueError("detail must be concept, standard, or presentation")
-    descriptors = [describe_product(p) for p in products]
-    rng = random.Random(seed)
+    names = [describe_product(p)["name"] for p in products]
     buildings = []
     for i in range(count):
-        descriptor = descriptors[i % len(descriptors)]
-        scale = rng.uniform(0.88, 1.12)
-        defaults = descriptor["defaults"]
-        variants = [v for v in descriptor["variants"] if v not in {"auto", "random"}]
-        request = {"product": descriptor["name"], "seed": seed + i, "style": "classical",
-                   "variant": rng.choice(variants) if variants else "auto",
-                   **{key: defaults[key] * scale for key in ("width", "height", "depth")}}
-        if descriptor["name"] == "timber-house":
-            from .timberwright import random_controls
-            request = {"product": descriptor["name"], "seed": seed + i, "style": "timber",
-                       **random_controls(rng)}
-        elif historic.style_for(descriptor["name"]):
-            request = historic.roll_request(descriptor["name"], seed + i, detail=detail).to_dict()
-        if detail is not None:
-            request["detail"] = detail
+        request = historic.roll_request(names[i % len(names)], seed + i, detail=detail).to_dict()
         entry = {"id": f"building-{i + 1:03d}", "request": request}
         if kitbash:
             measured = _check(build(_request(request)), entry["id"])

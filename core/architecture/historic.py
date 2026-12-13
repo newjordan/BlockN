@@ -14,6 +14,7 @@ from collections import Counter
 from copy import deepcopy
 from dataclasses import dataclass, field
 import math
+from functools import cache
 import random
 
 import numpy as np
@@ -47,33 +48,40 @@ class Form:
 ARCHITECTS = ("castle", "egyptian", "mesoamerican", "pagoda", "chinese", "dravidian", "stave", "sahelian", "inka",
               "khmer", "swahili", "minangkabau", "chacoan", "brutalist", "byzantine",
               "mesopotamian", "stupa", "muscovite", "zimbabwe", "lalibela", "artdeco", "geodesic", "tibetan",
-              "mughal", "germancastles")
+              "mughal", "fantasy", "rainwright", "germancastles")
 
 
-def styles():
-    """Product name -> (architect module, form), in catalog order."""
+@cache
+def _index():
+    """Resolve the static module registry once, not once per draw or plot."""
     from importlib import import_module
     modules = [import_module(f".{name}", __package__) for name in ARCHITECTS]
     return {name: (module, form) for module in modules
             for name, form in module.FORMS.items()}
 
 
+def styles():
+    """Product name -> (architect module, form), in catalog order."""
+    return _index().copy()
+
+
 def style_for(product):
-    return styles().get(canonical_product_name(product))
+    return _index().get(canonical_product_name(product))
 
 
 def roll_request(product, seed, *, variant=None, detail=None):
     """Sample explicit controls with the same seed in the CLI, desktop, and agent API."""
-    found = style_for(product)
-    if found is None:
-        raise ValueError(f"{product} does not have a historic reroll sampler")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed must be an integer")
+    if detail is not None and detail not in DETAILS:
+        raise ValueError(f"detail must be one of {', '.join(DETAILS)}")
+    found = style_for(product)
+    if found is None:
+        from .reroll import sample
+        return sample(product, seed, variant, detail)
     module, form = found
     if variant not in (None, "auto", "random", *form.variants):
         raise ValueError(f"{form.name} variant must be one of {', '.join(form.variants)}")
-    if detail is not None and detail not in DETAILS:
-        raise ValueError(f"detail must be one of {', '.join(DETAILS)}")
     rng = random.Random(f"{form.name}:{seed}:controls")
     controls = module.random_controls(form.name, rng)
     selected = variant if variant in form.variants else controls.get("variant") or rng.choice(form.variants)
@@ -85,7 +93,8 @@ def roll_request(product, seed, *, variant=None, detail=None):
     controls["variant"] = selected
     controls["detail"] = detail or controls.get("detail") or rng.choice(DETAILS[:2])
     for name in ("width", "height", "depth"):
-        controls[name] = round(controls[name])  # same whole-metre grid as the desktop
+        precision = form.rules.get("reroll_precision", {}).get(name)
+        controls[name] = round(controls[name], precision)  # whole metres unless the form needs finer sizing
     return BuildRequest(architect=module.ARCHITECT.id, style=module.STYLE, product=form.name, seed=seed, **controls)
 
 

@@ -22,6 +22,7 @@ from core.architectural_geometry import mesh_parameters
 from core.primitives import MESH
 from core.scene import CUBE, CYLINDER, DOME, WEDGE
 
+from . import baywork
 from .masonry import (
     MAX_COURSE,
     MAX_STRETCHER,
@@ -239,7 +240,7 @@ _PRODUCTS: List[Dict[str, Any]] = [
         "arcade", "assembly", "classical", "Classical Architect",
         "Repeated pier-and-arch bays with coherent rhythm, base, and cornice.",
         {"width": 12.0, "height": 5.0, "depth": 1.0, "variant": "roman", "openings": "arch", "bays": 4},
-        ("roman", "light", "monumental"), ("arch",),
+        ("roman", "light", "monumental", *baywork.ORDERS), ("arch",),
     ),
     _catalog_item(
         "structural-grid", "assembly", "structure", "Structural Architect",
@@ -251,7 +252,7 @@ _PRODUCTS: List[Dict[str, Any]] = [
         "facade", "assembly", "envelope", "Envelope Architect",
         "Bayed ashlar facade with hosted openings and style-aware pilasters, frames, and cornice.",
         {"width": 12.0, "height": 5.0, "depth": 0.35, "variant": "bayed", "openings": "mixed", "bays": 4},
-        ("bayed", "storefront", "monumental"), ("none", "door", "window", "mixed", "arch"),
+        ("bayed", "storefront", "monumental", *baywork.ORDERS), ("none", "door", "window", "mixed", "arch"),
     ),
     _catalog_item(
         "spire-cluster", "assembly", "spire", "Spire Architect",
@@ -265,6 +266,8 @@ _PRODUCT_BY_NAME = {item["name"]: item for item in _PRODUCTS}
 _ALIASES = {name.replace("-", "_"): name for name in _PRODUCT_BY_NAME}
 
 _EXTRA_PARAMETERS: Dict[str, set[str]] = {
+    "arcade": {"rhythm", "variation"},
+    "facade": {"rhythm", "variation"},
     "stair": {"steps"},
     "ramp": {"max_slope"},
     "platform": {"deck_thickness"},
@@ -274,6 +277,12 @@ _EXTRA_PARAMETERS: Dict[str, set[str]] = {
 }
 
 for _product_descriptor in _PRODUCTS:
+    if _product_descriptor["name"] in ("arcade", "facade"):
+        _product_descriptor["rules"] = {
+            "period_bays": {k: v.system for k, v in baywork.ORDERS.items()},
+            "rhythm": list(baywork.RHYTHMS), "variation": [0., 1.],
+            "bay_count": "Period variants fit whole bays to the frontage unless bays is explicit.",
+        }
     _product_descriptor["parameters"] = sorted(
         _EXTRA_PARAMETERS.get(_product_descriptor["name"], set())
     )
@@ -414,6 +423,9 @@ class _BuildContext:
         self.params = params
         self.rng = random.Random(seed)
         self.palette = PALETTES[style]
+        self.substances = STYLE_SUBSTANCES[style]
+        self.baywork = None
+        self._ids: set[str] = set()
         self.placements: List[Placement] = []
         # The player the build is for (``profile.PlayerProfile``) and its
         # derived clearances; both stay None for a request without a profile.
@@ -439,7 +451,7 @@ class _BuildContext:
     ) -> Placement:
         if len(self.placements) >= MAX_PLACEMENTS:
             raise ValueError(f"generation exceeds the {MAX_PLACEMENTS} placement safety limit")
-        if any(existing.id == placement_id for existing in self.placements):
+        if placement_id in self._ids:
             raise ValueError(f"duplicate placement id '{placement_id}'")
         pos = _tuple3(position)
         dims = _tuple3(dimensions)
@@ -468,8 +480,9 @@ class _BuildContext:
             role=role,
             parameters=semantic_parameters,
             parent_id=parent_id,
-            substance=STYLE_SUBSTANCES[self.style][material_role],
+            substance=self.substances[material_role],
         )
+        self._ids.add(placement_id)
         self.placements.append(placement)
         return placement
 
@@ -1057,7 +1070,35 @@ def _build_slab(ctx: _BuildContext) -> None:
     material = "structure" if p["variant"] == "foundation" else "primary"
     position = (0.0, p["height"] / 2.0, 0.0)
     dimensions = (p["width"], p["height"], p["depth"])
-    _emit_solid(ctx, root, "slab", position, dimensions, material, f"horizontal.{p['variant']}")
+    if ctx.style == 'timber':
+        # Lay boards along the long span. Stagger the end joints both
+        # across the deck and between the layers of a thick platform.
+        w, h, d = dimensions
+        length, across = max(w, d), min(w, d)
+        rows, layers = math.ceil(across / .28), math.ceil(h / .18)
+        count = math.ceil(length / 6.)
+        # Snap the shared cuts, not independently rounded board sizes.
+        # Even micrometre ticks preserve both faces after centre rounding.
+        def cuts(span, pieces, stagger=False):
+            first = .5 if stagger and pieces > 1 else 1
+            edges = [0.] + [round(span * (i+first) / pieces * 500000) / 500000
+                            for i in range(pieces) if i+first < pieces] + [span]
+            return list(zip(edges, edges[1:]))
+
+        courses = cuts(h, layers)
+        strips = cuts(across, rows)
+        joints = (cuts(length, count), cuts(length, count, True))
+        for layer, (y0, y1) in enumerate(courses):
+            for row, (z0, z1) in enumerate(strips):
+                for i, (a, b) in enumerate(joints[(layer+row) % 2]):
+                    center = ((a+b-length)/2, (y0+y1)/2, (z0+z1-across)/2)
+                    size = (b-a, y1-y0, z1-z0)
+                    ctx.add(f"{root}.board.{layer:02}.{row:03}.{i:03}", "slab", CUBE,
+                            center if w >= d else center[::-1], size if w >= d else size[::-1],
+                            material, f"horizontal.{p['variant']}", parent_id=root,
+                            parameters={"host_id": root, "unit": "board", "course": layer, "row": row})
+    else:
+        _emit_solid(ctx, root, "slab", position, dimensions, material, f"horizontal.{p['variant']}")
     if ctx.detail == "presentation":
         edge_h = min(p["height"] * 0.28, 0.12)
         _emit_solid(
@@ -1852,7 +1893,13 @@ def build_document(request: BuildRequest) -> BuildDocument:
     context.player = player_of() if callable(player_of) else None
     context.clear = None if context.player is None else context.player.clearances()
     context.explicit = set((getattr(request, "parameters", None) or {}).keys())
-    _BUILDERS[product](context)
+    if product in ("arcade", "facade") and params["variant"] in baywork.ORDERS:
+        from .baymasonry import compose
+        compose(context, automatic=request.bays is None and "bays" not in context.explicit)
+    else:
+        if product in ("arcade", "facade") and {"rhythm", "variation"} & context.explicit:
+            raise ValueError("rhythm and variation require a period bay variant")
+        _BUILDERS[product](context)
     if not context.placements:
         raise ValueError(f"{product} produced no placements")
     _resolve_parent_links(context.placements)
@@ -1890,6 +1937,8 @@ def build_document(request: BuildRequest) -> BuildDocument:
             "block_type_count": len({placement.block_type for placement in context.placements}),
         },
     }
+    if context.baywork is not None:
+        metadata["baywork"] = context.baywork
     if context.player is not None:
         # Only profiled builds carry these, so other documents keep their
         # fingerprints.

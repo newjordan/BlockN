@@ -1,0 +1,9 @@
+{
+  "product": "rainbell-cathedral",
+  "variant": "kingfisher",
+  "seed": 43,
+  "parameters": {
+    "petals": 12,
+    "twist": -0.3
+  }
+}

@@ -959,6 +959,9 @@ def audit_build(document: BuildDocument, scene: Any, physical: Optional[Physical
     if style_for(document.request.product) is None:     # historic architects run it with their own MASSIVE roles
         from .members import member_checks
         checks.extend(member_checks(document, None))
+    if product_name in ("arcade", "facade"):
+        from .baychecks import bay_checks
+        checks.extend(bay_checks(document))
     if product_name == "marble-run":
         from .marble_run import marble_run_checks
         checks.extend(marble_run_checks(document))

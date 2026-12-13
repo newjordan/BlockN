@@ -8,6 +8,8 @@ import unittest
 
 import trimesh
 
+from core.architecture import historic
+
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,8 +48,13 @@ class TestBlockNCLI(unittest.TestCase):
 
         products = payload["products"]
         product_names = [item["name"] for item in products]
-        self.assertEqual(len(products), 67)
+        self.assertEqual(len(products), 80)
         self.assertEqual(len(set(product_names)), len(products))
+        self.assertIn("orrery-citadel", product_names)
+        self.assertIn("rainbell-palace", product_names)
+        self.assertIn("rainbell-harbour", product_names)
+        self.assertIn("rainbell-keep", product_names)
+        self.assertIn("rainbell-crossing", product_names)
         self.assertIn("wall", product_names)
         self.assertIn("classical-building", product_names)
         self.assertIn("marble-run", product_names)
@@ -73,10 +80,10 @@ class TestBlockNCLI(unittest.TestCase):
         self.assertEqual(
             architect_ids,
             {"primitive", "circulation", "envelope", "site", "plan", "classical", "structure", "spire",
-             "cathedral", "marble", "timberwright", "castle", "egyptian", "mesoamerican", "pagoda", "persian",
+             "cathedral", "marble", "timberwright", "fantasy", "castle", "egyptian", "mesoamerican", "pagoda", "persian",
              "settlement", "victorian", "chinese", "dravidian", "stave", "sahelian", "inka", "khmer", "swahili",
              "minangkabau", "chacoan", "brutalist", "byzantine", "mesopotamian", "stupa", "muscovite", "zimbabwe",
-             "lalibela", "artdeco", "geodesic", "tibetan", "mughal"},
+             "lalibela", "artdeco", "geodesic", "tibetan", "mughal"} | set(historic.ARCHITECTS),
         )
 
     def test_roll_recipe_and_make_randomize_share_the_same_request(self):

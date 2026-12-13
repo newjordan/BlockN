@@ -35,6 +35,32 @@ class Bounds:
         return all(self.overlap(other, axis) > TOL for axis in range(3))
 
 
+def paved_below(foot: Bounds, surfaces: Iterable[Bounds]) -> bool:
+    """Is the whole rectangular foot supported by the union of level flags?
+
+    Sweep X between the flag ends, merging the Z intervals in each strip.
+    Overlapping boards cannot make up for a gap elsewhere in the joint.
+    """
+    x0, y, z0 = foot.low
+    x1, _, z1 = foot.high
+    beds = [b for b in surfaces if abs(b.high[1] - y) <= TOL and
+            b.overlap(foot, 0) > TOL and b.overlap(foot, 2) > TOL]
+    if not beds:
+        return False
+    cuts = sorted({x0, x1} | {x for b in beds for x in (b.low[0], b.high[0]) if x0 < x < x1})
+    beds.sort(key=lambda b: b.low[2])
+    for a, b in zip(cuts, cuts[1:]):
+        if b - a <= TOL:
+            continue
+        end = z0
+        for bed in beds:
+            if bed.low[0] <= a + TOL and bed.high[0] >= b - TOL and bed.low[2] <= end + TOL:
+                end = max(end, bed.high[2])
+        if end < z1 - TOL:
+            return False
+    return True
+
+
 def obstructing_members(void: Bounds, members: Iterable[Placement]) -> set[str]:
     """Boundary contact is allowed; positive-volume intrusion is not."""
     return {p.id for p in members if void.intersects(Bounds.of(p))}

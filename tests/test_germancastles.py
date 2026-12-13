@@ -11,6 +11,9 @@ def test_castle_studies(product, turrets, signature):
     result = build(BuildRequest(product=product, seed=41, parameters={'roofline': 'dormered-ridge'}))
     assert result.quality.status == 'pass'
     parts = result.document.placements
+    assert any(p.role == 'casement' and p.substance == 'oak' for p in parts)
+    assert any(p.role == 'light' and p.parameters.get('casement_id') for p in parts)
+    assert any(c.code == 'germancastles.window_fit' and c.status == 'pass' for c in result.quality.checks)
     assert sum(p.role == 'pinnacle' for p in parts) == turrets
     assert any(p.role == signature for p in parts)
 

@@ -210,8 +210,9 @@ class Mosque(Composer):
         warp = taper(x, inner, self.base, head, shrink_x, shrink_z)
         host = self.earth("qibla_tower", (x, (head + self.base) / 2, z),
                           (width, head - self.base, depth), warp=warp)
-        self.mesh("tower_crown", _spire(x, inner + depth * shrink_z / 2, head, height,
-                                        width * shrink_x, depth * shrink_z), host_id=host)
+        cz = inner + depth * shrink_z / 2
+        self.earth("tower_crown", (x, (head + height) / 2, cz), (width * shrink_x, crown, depth * shrink_z),
+                   warp=taper(x, cz, head, height, .16, .16))
         rows = max(4, round((head - self.base) / (1.45 if self.detail == "concept" else 1.18)))
         for i, fraction in enumerate(np.linspace(.16, .94, rows)):
             y = self.base + (head - self.base) * fraction
@@ -222,12 +223,6 @@ class Mosque(Composer):
                                                  height=reach + .27, sections=8 if self.detail == "concept" else 12)
                 mesh.apply_translation((cx, y, face + (reach - .27) / 2))
                 self.mesh("toron", mesh, host_id=host)
-
-
-def _spire(x, z, y0, y1, width, depth):
-    mesh = box_mesh((x, (y0 + y1) / 2, z), (width, y1 - y0, depth))
-    mesh.vertices = taper(x, z, y0, y1, .16, .16)(mesh.vertices)
-    return mesh
 
 
 def build_document(request):
@@ -276,9 +271,14 @@ def rule_checks(document, form):
     profiles = sorted((_profile(group) for group in towers), key=lambda profile: profile[0][0])
     heads = [hi[1] for _, _, _, hi in profiles]
     central_height = heads[1] - profiles[1][0][1] if len(heads) == 3 else 0.
+    # A crown is a coursed cap. Match each cap's actual foot to the tower below.
+    caps = sorted((_profile(group) for group in _groups(roles['tower_crown'])), key=lambda c: c[0][0])
+    seated = len(caps) == 3 and all(abs(cap[0][1] - tower[3][1]) < TOL
+        and tower[2][0] <= cap[0][0] + TOL and cap[1][0] <= tower[3][0] + TOL
+        for tower, cap in zip(profiles, caps))
     silhouette = (len(heads) == 3 and heads[1] > max(heads[0], heads[2]) + .08 * central_height
                   and abs(heads[0] - heads[2]) < .02 * central_height
-                  and len(roles["tower_crown"]) == 3
+                  and seated
                   and all(lo[2] > 0 for lo, _, _, _ in profiles))
     yield ("three_qibla_towers", silhouette, "Three towers face the qibla, with a taller central tower.",
            "The qibla tower silhouette is incomplete or out of order.",

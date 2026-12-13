@@ -3,6 +3,62 @@
 This repository is the public build of BlockN and follows the development of SOTA models with new architecture styles over time.
 It carries the full generator: every period architect shown below, the settlement planner, block mode for Minecraft, substances and physics, weathering, every export format, the desktop workbench and the `blockn` CLI.
 
+## Explore the whole catalog
+
+[![Nine generated construction studies, from a Doric rotunda to a Rainwright aqueduct](docs/catalog-studies.jpg)](docs/REROLL.md)
+
+**Randomize** draws a new design from the selected architect’s rules. `roll` gives you the exact request without building it. `explore` builds candidates, checks the actual members and returns a contrasting set as a replayable recipe.
+
+```sh
+python -m blockn explore facade --variant gothic --seed 41 --count 3 --candidates 7 --param rhythm=central > studies.json
+python -m blockn agent build studies.json --output builds/gothic-studies
+```
+
+[Design controls, quality checks and the seed atlas](docs/REROLL.md)
+
+## The Rainwrights
+
+The **River of Hanging Suns** crosses seven spans, carrying the monsoon from a hollow rain tower to three open lotus cups. The same kiln serves a temple, a castle, a cathedral, a village and the four original waterfront studies. [Nine builds, measured sections and the potters’ cutting sheets](docs/RAINWRIGHTS.md).
+
+[![River of Hanging Suns, a Rainwright aqueduct](docs/rainbell-aqueduct.jpg)](docs/RAINWRIGHTS.md)
+
+```sh
+python -m blockn build examples/rainbell-aqueduct.json --bundle builds/river
+python -m blockn build examples/rainbell-keep.json --bundle builds/helix
+python -m blockn section rainbell-harbour --seed 70 --axis y --at 4.46 --out builds/market.svg
+python scripts/fantasy_atlas.py builds/atlas --seed 321 --count 6 --drawings
+```
+
+## The Orrery Citadel
+
+A fantasy castle built around a stone sky wheel. Change the wheel and the mason recuts the rim, the glazier resets the petals and the roofer changes the spire profile. [Construction notes and controls](docs/ORRERY.md).
+
+[![Two builds of the Orrery Citadel, Sunwheel and Twin Moons](docs/orrery-citadel.jpg)](docs/ORRERY.md)
+
+```sh
+python -m blockn make orrery-citadel --variant twin-moons --seed 12 --param rays=12 --param phase=26 --bundle builds/moons
+```
+
+## Castle workshops
+
+[See the Norman gatehouse and its carved surrounds](docs/castle-works.png). The masons cut paired stone arches and choose billet or chevron relief by seed. Joiners and glaziers fit individual oak frames and panes in Norman chambers and the German castle studies. These are procedural building trades, not animated workers.
+
+```sh
+python -m blockn make norman-shell-keep --seed 13 --bundle builds/shell-keep
+```
+
+In the construction report, `castle_trades` counts **members**, not workers. `stone_joints` checks arch closure and `window_fit` checks the fitted window rows. `chamber_floor` checks the oak ledgers, cross joists and continuous floorboards above the gate vault. These are geometric checks, not a structural safety assessment.
+
+## Five ways to span a bay
+
+[Period bays](docs/PERIOD_BAYS.md) build Egyptian-inspired lintels, Romanesque arches, Andalusi horseshoes, Gothic points and Victorian brick arches one stone at a time. Set a frontage and seed, or specify the exact bay count and rhythm.
+
+```sh
+python -m blockn make arcade --variant gothic --width 15 --height 5.2 --bays 5 --seed 3 --param rhythm=central --bundle builds/gallery
+```
+
+[![Five elevations built from the same frontage](docs/period-bays.png)](docs/PERIOD_BAYS.md)
+
 ## Seventeen new architects and architecture sonnets
 
 <a href="https://newjordan.github.io/BlockN/public/blockn-seventeen-architects.mp4"><img src="public/blockn-seventeen-architects-cover.png" alt="BlockN film: a five-domed Muscovite church built member by member, with its variant and the answers to its four open lines listed beneath" width="270"></a>
@@ -179,7 +235,7 @@ python cli.py voxels village --blocks --out out/village --name village --render
 
 ## What Is Included
 
-- 47 built-in products: walls, columns, stairs, roofs, facades, structural grids, classical buildings, the Gothic cathedral, Timberwright houses, castles, Egyptian temples, Mesoamerican pyramids, pagodas, Persian iwan courts, Victorian terraces, Chinese halls, Dravidian towers, Nordic stave churches and lofts
+- Built-in products: walls, columns, stairs, roofs, facades, structural grids, classical buildings, the Gothic cathedral, Timberwright houses, castles, Egyptian temples, Mesoamerican pyramids, pagodas, Persian iwan courts, Victorian terraces, Chinese halls, Dravidian towers, Nordic stave churches and lofts
 - Settlement planner for English villages and Roman town quarters
 - Block mode with style sub-architects and regional town layouts for Minecraft export
 - 28 substances with mass, a bill of materials and a vertical load check per build

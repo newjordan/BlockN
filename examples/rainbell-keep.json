@@ -1,0 +1,6 @@
+{
+  "product": "rainbell-keep",
+  "seed": 13,
+  "variant": "kingfisher",
+  "parameters": {"hand": "east", "twist": 0.23, "petals": 10}
+}

@@ -51,6 +51,22 @@ def _paving_spans(start, end, offset):
     return [(start + module * index, start + module * (index + 1)) for index in range(count)]
 
 
+def paving(scene, x0, x1, z0, z1, y, height, element, order, color=STONE, course=0, **tags):
+    """Lay a rectangle of flags, returning the number of stones, not the number of regions."""
+    along_x = x1 - x0 >= z1 - z0
+    minor = _paving_spans(z0, z1, False) if along_x else _paving_spans(x0, x1, False)
+    count = 0
+    for row, (a, b) in enumerate(minor):
+        stagger = (course + row) % 2 == 1
+        major = _paving_spans(x0, x1, stagger) if along_x else _paving_spans(z0, z1, stagger)
+        for c, d in major:
+            xa, xb, za, zb = (c, d, a, b) if along_x else (a, b, c, d)
+            block(scene, ((xa + xb) / 2, y, (za + zb) / 2), (xb - xa, height, zb - za),
+                  element, order, color, course=course, unit="paving", bond="running", **tags)
+            count += 1
+    return count
+
+
 def crepidoma(scene, width, depth, height, order):
     """Three stepped courses of large running-bond paving stones; the top is the stylobate."""
     tread = min(width, depth) * .035
@@ -60,23 +76,8 @@ def crepidoma(scene, width, depth, height, order):
         x0, x1 = -extra, width + extra
         z0, z1 = -extra, depth + extra
         y = height * (course + 0.5) / 3.0
-        dx, dz = x1 - x0, z1 - z0
-        along_x = dx >= dz
-        surface = "stylobate" if course == 2 else "crepidoma"
-        minor = _paving_spans(z0, z1, False) if along_x else _paving_spans(x0, x1, False)
-        for row, (a, b) in enumerate(minor):
-            stagger = (course + row) % 2 == 1
-            major = _paving_spans(x0, x1, stagger) if along_x else _paving_spans(z0, z1, stagger)
-            for c, d in major:
-                if along_x:
-                    xa, xb, za, zb = c, d, a, b
-                else:
-                    xa, xb, za, zb = a, b, c, d
-                block(scene, ((xa + xb) / 2.0, y, (za + zb) / 2.0),
-                      (xb - xa, course_h, zb - za), "podium", order,
-                      course=course, unit="paving", bond="running",
-                      construction="crepidoma paving",
-                      surface=surface)
+        paving(scene, x0, x1, z0, z1, y, course_h, "podium", order, course=course,
+               construction="crepidoma paving", surface="stylobate" if course == 2 else "crepidoma")
 
 
 def _emit_ashlar(scene, stones, element, order, color=STONE, **tags):
