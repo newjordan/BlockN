@@ -275,4 +275,4 @@ python test_imports.py  # full CLI + GUI import check
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MITNC-1.0 (MIT + NO CLAUDE). See [LICENSE](LICENSE).
