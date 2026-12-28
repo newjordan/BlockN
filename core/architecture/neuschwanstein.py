@@ -265,6 +265,8 @@ def compose(c):
     citrus(c,X,Y,Z)
     from .lohengrin import theatre
     theatre(c,X,Y,Z)
+    from .kundry import workshops
+    workshops(c,X,Y,Z)
     from .belvedere import stair_tower
     stair_tower(c,X,Y,Z)
     if c.line('roofline')=='dormered-ridge':

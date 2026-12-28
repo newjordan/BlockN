@@ -66,7 +66,7 @@ def theatre(c,X,Y,Z):
             for h,t,r,role in ((22.05,23,.42,'gold'),(23,31,.31,'rib'),(31,32.85,.45,'gold')):
                 c.ring(role,x(s*a),Z(-67),X(r),.15,Y(h),Y(t),grade='concept')
     for z in (44,80):
-        across(z,22.05,27.05,(-11,-5,0,5,11),1.6,24.6,1)
+        across(z,22.05,27.05,(-11,-5,0,5,11),1.6,24.6,0 if z==80 else 1)
         across(z,27.05,32.85,(-11,-5,0,5,11),1.6,30,.4 if z==44 else 1)
     # Rear foyer and fifteen pairs of half-metre treads. Seats face increasing z.
     bed('pavement',-7.6,7.6,44.4,49,27.05,27.45)

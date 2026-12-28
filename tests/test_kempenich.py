@@ -132,3 +132,49 @@ def test_wollhof_damage():
             (x,1,z) for x in range(-58,-37,4) for z in (36.5,41.5)]+[
             (x,5,30) for x in (-71,-63)]:
         assert list(wollhof.faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_muenzhaus_damage():
+    from core.architecture import muenzhaus as mint
+    parts = build_document(BuildRequest(product=EIFEL, seed=41)).placements
+    boxes = [Bounds.of(p) for p in parts]
+    assert not list(mint.faults(boxes))
+    stones = [p for p in parts if mint.signature(p)]
+    assert len(stones)==444 and mint.intact(stones)
+    for i in range(len(stones)):
+        assert not mint.intact(stones[:i]+stones[i+1:])
+    for s in mint.SIDES:
+        for i in (0,19,39):
+            assert f'rise:{s}:{i}' in mint.faults([b for p,b in zip(parts,boxes)
+                                                    if p.parameters.get('assay') != (s,i,1)])
+    for x,y,z in [(x,13,0) for x in (-12,-7,1,9,13,27)]+[
+            (x,y,s*z) for s in mint.SIDES for x,y,z in [(16,13,6),(17,13,10),(24,17,10),
+                                                         (30,20,9),(22,20,7.5),(26,13,3)]]:
+        z += mint.AXIS
+        assert list(mint.faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_weinhaus_damage():
+    from core.architecture import weinhaus as wine
+    parts = build_document(BuildRequest(product=EIFEL, seed=41)).placements
+    boxes = [Bounds.of(p) for p in parts]
+    assert not list(wine.faults(boxes))
+    stones = [p for p in parts if wine.signature(p)]
+    assert len(stones) == 1585 and wine.intact(stones)
+    for i in range(len(stones)):
+        assert not wine.intact(stones[:i]+stones[i+1:])
+    for s in wine.SIDES:
+        for i in (0, 17, 33):
+            damaged = [b for p,b in zip(parts,boxes) if wine.signature(p) != ('step',s,i)]
+            assert f'step:{s}:{i}' in wine.faults(damaged)
+        beds = [Bounds.of(p) for p in stones if wine.signature(p)[0]=='chute'
+                and wine.signature(p)[1]==s and wine.signature(p)[3]==0]
+        assert len(beds)==16
+        for a,b in zip(beds,beds[1:]):
+            assert abs(a.high[0]-b.low[0]) < 1e-5
+            assert abs(a.high[1]-b.high[1]-.7) < 1e-5
+    for x,y,z in [(x,13,0) for x in (38,44,54,59,72,82)]+[
+            (x,y+3*s,s*z) for s in wine.SIDES for x,y,z in
+            [(62,10,6),(63,10,9),(68,7,9),(76,4,9),(82.5,4,5),(70,4,0)]]:
+        z += wine.AXIS
+        assert list(wine.faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))

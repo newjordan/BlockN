@@ -56,7 +56,7 @@ def mint(c, X, Y, N, roof):
     for s in (-1,1):
         x = -21+4.75*s
         wall(-21+9.5*s,79,1,20,12.4,17.6,
-             [(i*3,.91,13.6,16,.36,f'light:{s}:{i}') for i in range(-2,3)],'z')
+             [(i*3-1.5 if s==1 else i*3,.91,12.4 if s==1 and i==0 else 13.6,16,.36,f'light:{s}:{i}') for i in range(-2,3)],'z')
         wall(-21+9.75*s,79,.5,20,17.6,23,axis='z')
         for i in range(32):
             wall(x,69+(i+.5)*.625,9.5,.625,17.6,23,[(0,4.25,17.6,17.68,.58,f'die:{s}:{i}')])

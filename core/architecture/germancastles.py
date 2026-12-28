@@ -13,10 +13,10 @@ ARCHITECT = ArchitectInfo('germancastles', '1.1.0', 'German Castle Architect')
 STYLE = 'german-castles'
 BAVARIA, EIFEL, SWABIA = ('neuschwanstein-inspired-palace', 'burg-eltz-inspired-castle',
                           'hohenzollern-inspired-castle')
-KINDS = dict(cannon="ornament",stream='ornament', pane='window', tuf='wall', leaf='ornament', gold='wall', lapis='wall', serpent='wall', basalt='floor', firebrick='wall', limestone='wall', rib='wall', web='wall', pavement='floor', casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
+KINDS = dict(press_iron='ornament',cannon="ornament",stream='ornament', pane='window', tuf='wall', leaf='ornament', gold='wall', lapis='wall', serpent='wall', basalt='floor', firebrick='wall', limestone='wall', rib='wall', web='wall', pavement='floor', casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
              spire='roof', cornice='beam', light='window', sill='beam', gable='wall',
              dress='ornament', tracery='ornament', stair='floor', framing='beam', gate='wall', curtain='wall', pinnacle='ornament')
-SUBSTANCES = dict(cannon="bell-bronze",pane='window-glass', tuf='granite', casement='oak', crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
+SUBSTANCES = dict(press_iron='wrought-iron',cannon="bell-bronze",pane='window-glass', tuf='granite', casement='oak', crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
                   gate='sandstone', pinnacle='bell-bronze', terrace='earth-fill')
 MASSIVE = {'crag': 'In-situ bedrock of the castle hill, not a quarried building member.'}
 DATA = {
@@ -244,7 +244,7 @@ class Castle(Poem):
         name=self.form.name
         stone={BAVARIA:(231,222,199), EIFEL:(165,145,126), SWABIA:(194,158,112)}[name]
         if self.variant=='warm-ivory': stone=(234,207,168)
-        self.PALETTE={k:(*v,255) for k,v in dict(cannon=(68,87,76),casement=(157,119,80),hall=stone,tower=stone,curtain=stone,roof=(56,72,82),
+        self.PALETTE={k:(*v,255) for k,v in dict(press_iron=(49,58,62),cannon=(68,87,76),casement=(157,119,80),hall=stone,tower=stone,curtain=stone,roof=(56,72,82),
             spire=(45,64,76),crag=(116,113,102),terrace=(119,134,94),cornice=(213,192,158),
             gate=(176,94,68),light=(47,58,63),sill=(214,197,165),framing=(127,48,33),
             gable=(234,218,183),pinnacle=(201,157,73),dress=(219,198,163),tracery=(171,154,125),stair=(176,168,149)).items()}
@@ -272,6 +272,9 @@ def rule_checks(document, _form):
         from . import adler
         from . import panzerhof
         from . import reitschule
+        from . import donner
+        yield ("donner", donner.intact(document.placements), "Gun decks complete.",
+               "Lost casemate key, lift flight, stair or gun component.", [])
         yield ("reitschule", reitschule.intact(document.placements), "Riding school complete.",
                "Lost vault key, ramp flag, manger, bench or stair.", [])
         yield ("panzerhof", panzerhof.intact(document.placements), "Armoury complete.",
@@ -297,6 +300,9 @@ def rule_checks(document, _form):
         from . import carriage
         from . import coachcourt
         from . import lohengrin
+        from . import kundry
+        yield ("kundry", kundry.intact(document.placements), "Fly tower complete.",
+               "Missing workshop key, lift tackle, stair, costume or roof stone.", [])
         yield ('lohengrin', lohengrin.intact(document.placements), 'Cliff theatre complete.',
                'Lost theatre arcade, seating, vault, stair or royal box.', [])
         from . import hesperides
@@ -320,6 +326,12 @@ def rule_checks(document, _form):
         from . import eltz_banquet
         from . import eltz_mint
         from . import wollhof
+        from . import muenzhaus
+        from . import weinhaus
+        yield ("weinhaus", weinhaus.intact(document.placements), "Cellar flights, arches, casks and sluices complete.",
+               "Lost wine-house key, tread, stave or trough.", [])
+        yield ("muenzhaus", muenzhaus.intact(document.placements), "Bullion arcade and screw presses complete.",
+               "Lost mint arch, assay stair or press component.", [])
         yield ("wollhof", wollhof.intact(document.placements), "Pack road, cloth halls and counting house complete.",
                "Lost exchange key, measure, board or stair stone.", [])
         yield ("silbergrat", eltz_mint.intact(document.placements), "Mint vaults, dies and bridge complete.",

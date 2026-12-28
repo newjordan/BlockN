@@ -838,6 +838,8 @@ def compose(c):
         armoury(c, X, Y, N, pitched_roof)
         from .reitschule import riding_school
         riding_school(c, X, Y, N, pitched_roof)
+        from .donner import battery as gun_decks
+        gun_decks(c, X, Y, N, pitched_roof)
         from .brueckenkapelle import chapel
         chapel(c, X, Y, N, pitched_roof)
         from .royal_library import library

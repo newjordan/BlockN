@@ -58,7 +58,7 @@ FORMS = {form.name: form for form in (
          "Andalusi hypostyle mosque: two tiers of arches over a forest of columns, a court, a square minaret",
          (26, 40, 38), ("cordoba", "maqsura", "almanzor"),
          frozenset({"column_shaft", "arcade_arch", "beam", "minaret_wall", "mihrab"}),
-         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir"),
+         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe"),
          rules={"bays": [7, 19], "bays_step": 2, "bays_meaning": "odd number of naves across the prayer hall",
                 "levels": [4, 10], "levels_meaning": "bays each nave runs from the court to the qibla wall",
                 "width": [12, 64], "height": [26, 62], "depth": [20, 72],
@@ -149,20 +149,26 @@ class Mosque(Coursed):
         palace = self.request.parameters.get("mirage")
         azud = self.request.parameters.get("azud")
         silk = self.request.parameters.get("harir")
+        tank = self.request.parameters.get("aljibe")
+        if tank and (silk or azud or palace or self.request.parameters.get("dyeworks")):
+            raise ValueError("Aljibe requires the east outlet")
         if silk and (azud or palace or self.request.parameters.get("dyeworks")):
             raise ValueError("Harir requires the east outlet")
         if azud and (palace or self.request.parameters.get("dyeworks")):
             raise ValueError("Azud requires the east outlet")
         if palace and self.request.parameters.get("dyeworks"):
             raise ValueError("Mirage and Indigo occupy the same aqueduct outlet")
-        lift = silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
+        lift = tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
         if self.request.parameters.get("watercourt") or lift:
             from .watercourt import build_court
             build_court(self)
             if lift:
                 from .albolafia import build_noria
                 build_noria(self)
-                if silk:
+                if tank:
+                    from .aljibe import compose
+                    compose(self)
+                elif silk:
                     from .harir import compose
                     compose(self)
                 elif azud:
@@ -591,14 +597,19 @@ def rule_checks(document, form):
     placements = document.placements
     azud = document.request.parameters.get("azud")
     silk = document.request.parameters.get("harir")
+    tank = document.request.parameters.get("aljibe")
     dye = document.request.parameters.get("dyeworks")
     palace = document.request.parameters.get("mirage")
-    lift = silk or azud or palace or document.request.parameters.get("noria") or dye
+    lift = tank or silk or azud or palace or document.request.parameters.get("noria") or dye
     if lift:
         from .albolafia import RISE, intact, faults
         m = Mosque(document.request)
         m.plan()
         m.y_f += RISE
+        if tank:
+            from . import aljibe
+            ok = aljibe.intact(placements) and not any(aljibe.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("aljibe", ok, "Cistern and feeder connected.", "Lost arcade, filter or route.", [])
         if silk:
             from . import harir
             ok = harir.intact(placements) and not any(harir.faults(m, [(_lo(p), _hi(p)) for p in placements]))

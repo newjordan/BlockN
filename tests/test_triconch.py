@@ -280,3 +280,84 @@ def test_pharos_damage():
         removed = parts.pop(i)
         assert not intact(parts)
         parts.insert(i,removed)
+
+
+def test_thermae_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.masonry import placement_is_masonry_cube, placement_is_oversized
+    from core.architecture.thermae import intact, faults, route, origin
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,thermae=True)))
+    doc = c.compose()
+    parts = doc.placements
+    assert len(parts)>10000 and intact(parts)
+    assert not any(placement_is_masonry_cube(p) and placement_is_oversized(p) for p in parts)
+    z = origin(c)
+    blocks = compile_document(doc).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks if b.mesh.bounds[0,2]<z+17])
+    assert not list(faults(tri,z)), list(faults(tri,z))[:3]
+    for x,v,y in list(route())[::52]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert next(faults(np.concatenate([tri,obstruction.triangles]),z),None)
+    selected = {}
+    for i,p in enumerate(parts):
+        if p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('bath.'):
+            selected[p.parameters['opening_id']] = i
+        part = p.parameters.get('thermae')
+        if part in ('pila','table','drum','cupola','eye','plunge','step','tank','walk','lip','basin','sole','drain','invert'):
+            selected[part] = i
+    assert len(selected)==84
+    for i in selected.values():
+        removed = parts.pop(i)
+        assert not intact(parts)
+        parts.insert(i,removed)
+
+
+def test_horrea_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.masonry import placement_is_masonry_cube, placement_is_oversized
+    from core.architecture.horrea import intact, faults, route, origin
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,horrea=True)))
+    doc = c.compose()
+    parts = doc.placements
+    assert len(parts)>10000 and intact(parts)
+    assert not any(placement_is_masonry_cube(p) and placement_is_oversized(p) for p in parts)
+    z = origin(c)
+    blocks = compile_document(doc).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks if b.mesh.bounds[0,2]<z+17])
+    assert not list(faults(tri,z)), list(faults(tri,z))[:3]
+    from core.architecture.stone_routes import blocked
+    for x,v,y in list(route())[::130]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    centers = tri.mean(1)
+    selected = {}
+    for i,p in enumerate(parts):
+        data = p.parameters
+        if data.get('keystone') and str(data.get('opening_id')).startswith('annona.'):
+            selected[data['opening_id']] = i
+        kind = data.get('horrea')
+        if kind in ('grade','rail','walk','curb','shell','vent','hopper','outlet','drum'):
+            selected[kind,data['silo']] = i
+        if kind=='grade' and data['course']==2 and ('lost',data['silo']) not in selected:
+            b = blocks[i]
+            x,y,Z = b.mesh.vertices.mean(0)
+            nearby = tri[(abs(centers[:,0]-x)<3)&(abs(centers[:,2]-Z)<3)]
+            # One mid-flight loss per tower, checked against adjacent masonry.
+            selected['lost',data['silo']] = i
+            foot = x,Z,y+.16
+            assert not list(blocked(nearby,[foot]))
+            remaining = nearby[~(nearby[:,None]==b.mesh.triangles).all((2,3)).any(1)]
+            assert list(blocked(remaining,[foot]))
+    assert len(selected)==123
+    for key,i in selected.items():
+        removed = parts.pop(i)
+        assert not intact(parts), key
+        parts.insert(i,removed)

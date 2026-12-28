@@ -50,12 +50,12 @@ def ward(c):
 
     for v in (-.3,24.3):
         for u in (-4,0,4):
-            if (c.physic or c.lazarus or c.watermill or c.dovecote) and not u and v>0:
+            if (c.physic or c.lazarus or c.watermill or c.dovecote or c.raphael) and not u and v>0:
                 c.arch('cloister_portal',x,c.b,z+v,3.8,4.2,.6,.22)
                 c.portal_infill(x,z+v,3.8,4.2,2,spring,depth=.6)
             elif u or v>0:
                 light(u,v,0)
-            if not ((c.physic or c.lazarus or c.watermill or c.dovecote) and not u and v>0):
+            if not ((c.physic or c.lazarus or c.watermill or c.dovecote or c.raphael) and not u and v>0):
                 lunette(u,v,0)
         for s in (-1,1):
             block('quoin',6.3*s,0,v,.6,4.2,.6)
@@ -106,6 +106,9 @@ def ward(c):
             for u in (-6,-2,2,6):
                 c.rib('cloister_rib',[(x+u,spring+y,v+2+a) for a,y in arc],.15)
 
+    if c.raphael:
+        from .raphael import hospital
+        hospital(c)
     if c.dovecote:
         from .columba import grange
         grange(c)

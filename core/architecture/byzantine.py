@@ -55,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
-         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos"),
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -170,6 +170,18 @@ class Church(Coursed):
         if cliff:
             from .meteora import lavra
             lavra(self)
+        baths = self.request.parameters.get('thermae', False)
+        if not isinstance(baths, bool) or (baths and (not self.triconch or baptism or port or loge or cliff)):
+            raise ValueError('thermae requires a free triconch forecourt')
+        if baths:
+            from .thermae import thermae
+            thermae(self)
+        grain = self.request.parameters.get("horrea", False)
+        if not isinstance(grain, bool) or (grain and (not self.triconch or baptism or port or loge or cliff or baths)):
+            raise ValueError("horrea requires a free triconch forecourt")
+        if grain:
+            from .horrea import horrea
+            horrea(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -926,6 +938,16 @@ def rule_checks(document, form):
         ok = ok and choir_clear(c, [(_lo(p), _hi(p)) for p in placements])
         yield ('lateral_choirs', ok, 'Both semi-domes close over a clear cross aisle.',
                'Broken choir masonry or blocked passage or light.', [p.id for p in shells] * (not ok))
+
+        if document.request.parameters.get("horrea"):
+            from .horrea import intact
+            yield ("horrea", intact(placements), "All grain roads and arch keys present.",
+                   "Broken silo, sack ramp or water bridge.", [])
+
+        if document.request.parameters.get('thermae'):
+            from .thermae import intact
+            yield ('thermae', intact(placements), 'Heating and water courses complete.',
+                   'Lost bath shell, pila, tread, tank, arch key or conduit.', [])
 
         if document.request.parameters.get('pharos'):
             from .pharos import intact
