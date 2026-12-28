@@ -257,3 +257,22 @@ def test_steinkran(parts):
     for x,y in [(21,12),(23,11),(28,9),(32,7),(35,7),(38,7),(42,7),(51,7),
                 (46,-7),(46,5),(46,8),(48,1),(53,-8),(63,-8),(24,1),(28,1),(32,1),(38,1)]:
         assert list(faults(boxes+[Bounds((x,y,12),(x+.1,y+.1,12.1))]))
+
+
+def test_tallage(parts):
+    from core.architecture.tallage import keys, intact, faults
+    local = [p for p in parts if p.position[0]>=-1 and p.position[2]<-191]
+    boxes = list(map(Bounds.of,local))
+    assert len(local)>10000 and not (errors := list(faults(boxes))), errors[:3]
+    critical = [p for p in local if list(keys([p]))]
+    assert len(critical)==373 and intact(critical)
+    for lost in critical:
+        assert not intact([p for p in critical if p is not lost])
+    for tag,value in [('clerk',1),('clerk',-1),('porch',1),('porch',-1),('toll',True),('bridge_row',28)]:
+        assert list(faults([b for p,b in zip(local,boxes) if p.parameters.get(tag)!=value]))
+    probes = [(5,-1,0),(27,-1,0),(16,5,0)]
+    for s in (-1,1):
+        probes.extend((3.5+5*i,-2,s*3.5) for i in range(6))
+        probes.extend((x,y,z*s) for x,y,z in [(16,-2,6),(12,0,12),(23,5,12),(23.5,5,10),(7,5,4),(25,5,4)])
+    for x,y,z in probes:
+        assert list(faults(boxes+[Bounds((x,y,z-205),(x+.1,y+.1,z-204.9))]))

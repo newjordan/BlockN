@@ -209,3 +209,93 @@ def test_cark():
     for part in ('tyre','bucket','spoke'):
         p = next(p for p in extension if p.parameters.get('rotor',(None,None))[1]==part)
         assert not intact([q for q in extension if p is not q])
+
+
+def test_tersane():
+    import numpy as np
+    from core.architecture.tersane import faults, intact, Z, SIDES
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'tersane':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not list(faults(boxes)) and avlu_clear(m,boxes)
+    yard = [p for p in ps if p.position[0]>110]
+    assert len(yard)>20000 and intact(yard)
+    keys = [p for p in yard if p.parameters.get('keystone')]
+    assert len(keys)==98
+    for p in keys:
+        assert not intact([q for q in yard if q is not p])
+    for tag in ('way','canvas','oculus','rope_floor','naval_feed','canvas_cap','hawser'):
+        p = next(q for q in yard if tag in q.parameters)
+        assert not intact([q for q in yard if q is not p])
+    for tag in ('apron','rope_step','rope_floor','naval_feed'):
+        assert list(faults(boxes[[tag not in p.parameters for p in ps]]))
+    for s in SIDES:
+        for x,y,v in [(125,1,0),(122,1,6),(117,1,0),(133,1,6),(126,2,15),
+                      (133,6,15),(158,7,15),(137,2,7),(171,-2,7)]:
+            p = np.array([x,y+4.6,Z+19+s*v])
+            assert list(faults(np.vstack((boxes,[[p-.04,p+.04]])))),(s,x,y,v)
+        for j in (-3,2):
+            rails = [b for p,b in zip(ps,boxes) if 'way' in p.parameters and
+                     p.parameters['way'][::2]==(s,j) and p.parameters['way'][3]]
+            assert len(rails)==36
+            np.testing.assert_allclose(np.array(rails)[:,1,1],4.92-.1*np.arange(36),atol=1e-6)
+
+
+def test_sirat():
+    import numpy as np
+    from core.architecture.sirat import faults, intact, Z, SIDES
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'sirat':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors
+    assert avlu_clear(m,boxes)
+    bridge = [p for p in ps if p.position[0]>21]
+    assert len(bridge)>10000 and intact(bridge)
+    keys = [p for p in bridge if p.parameters.get('keystone')]
+    assert len(keys)==300
+    critical = [p for p in bridge if p.parameters.keys() & {'keystone','toll_shell','incline','guard','water','divan','counter','descent','toll_seal'}]
+    assert intact(critical)
+    for p in keys:
+        assert not intact([q for q in critical if p is not q])
+    for tag in ('toll_shell','incline','guard','water','divan','counter','descent','toll_seal'):
+        p = next(q for q in critical if tag in q.parameters)
+        assert not intact([q for q in critical if p is not q])
+    for tag in ('incline','approach','landing','descent','tank_floor','causeway'):
+        assert list(faults(boxes[[tag not in p.parameters for p in ps]]))
+    for s in SIDES:
+        for x,y,v in [(54,1,0),(45,2,3),(31,4,-3),(0,5,0),(6,5,8),(21,5,6),
+                      (54,1,9),(45,-2,11),(31,-8,9),(6,-9,0)]:
+            p = np.array([78+s*x,14+y,Z+v])
+            assert list(faults(np.vstack((boxes,[[p-.04,p+.04]])))),(s,x,y,v)
+        for p,b in zip(ps,boxes):
+            if 'incline' in p.parameters and p.parameters['incline'][0]==s:
+                i = p.parameters['incline'][1]
+                np.testing.assert_allclose(b[1,1],14.12+(i+1)/6,atol=1e-6)
+
+
+def test_rasat():
+    import numpy as np
+    from core.architecture.rasat import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'rasat':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'rasat' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('ras.')]
+    assert len(keys)==100
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('shell','index','back','weir','notch','invert','string'):
+        p = next(q for q in critical if q.parameters.get('rasat')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('approach','terrace','descent','pit','sight','gauge'):
+        assert list(faults(boxes[[p.parameters.get('rasat')!=tag for p in ps]]))
+    for x,z,y in list(route())[::21]:
+        p = np.array([x,y+1,Z+z])
+        assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))

@@ -2,10 +2,10 @@
 
 Continuous dual-track architectural expansion of BlockN combining monumental stone masonry (castles, citadels, Gothic cathedrals, Byzantine/Ottoman/Andalusi vaulted complexes, and fortified aqueducts) with monumental timber & Japanese/world carpentry (multi-storey keeps, `garan` temple precincts, `kigumi` joinery assemblies, and global wood cathedrals, palaces, bridges, and theatres).
 
-- **Architecture modules in `core/architecture/`:** `890`
-- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `364`
-- **Synced source revisions:** stone `1608278` · timber `dcd6367`
-- **Namespace resolution:** Timber modules colliding with stone slugs are published cleanly under prefixed names (`funduq` -> `timber_funduq`).
+- **Architecture modules in `core/architecture/`:** `979`
+- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `436`
+- **Synced source revisions:** stone `d2b4c25` · timber `102c9f4`
+- **Namespace resolution:** Timber modules colliding with stone slugs are published cleanly under prefixed names (`funduq` -> `timber_funduq`, `tersane` -> `timber_tersane`).
 
 
 ## Quickstart
@@ -24,7 +24,7 @@ python -m blockn make chinese-palace-hall --seed 5 --bundle builds/palace
 python -m blockn make stave-church --seed 7 --bundle builds/stave
 ```
 
-Recent timber monument streams: `fasilides`, `hakusan`, `kartli`, `yoshimizu`, `rjukan`, `tsugaru`, `inle`, `kurobe`, `tongyeong`, `takayama`, `rantepao`, `omiwa`, `norberg`, `hongu`, `trongsa`, `awaji`, `manaus`, `setouchi`, `petajavesi`, `narai`, `hoian`, `iwakura_inban`, `adum`, `stave`.
+Recent timber monument streams: `savonlinna`, `shinchi`, `roros_sieve`, `gion`, `paro_range`, `otaru_yuki`, `gondar_council`, `akita_bowl`, `bergen`, `aizu_spiral`, `maramures_bells`, `wakasa`, `mestia`, `takayama_yatai`, `zulawy`, `gujo_odori`, `dalarna`, `tsugaru_ito`, `pinisi`, `kaga_haku`, `waka_hourua`, `sakai_ko`, `krumlov`, `stave`.
 
 ## Selected Showcase Plates
 

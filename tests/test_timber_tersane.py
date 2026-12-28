@@ -2,7 +2,7 @@ from collections import Counter
 from itertools import product
 import numpy as np
 import pytest
-from core.architecture.tersane import cradle
+from core.architecture.timber_tersane import cradle
 from core.architecture.timber_monuments import builder
 
 
@@ -40,7 +40,7 @@ def test_stock():
 
 
 def test_arsenal():
-    c = Counter(r for r,m in builder('tersane')())
+    c = Counter(r for r,m in builder('timber_tersane')())
     assert c['jaw']==c['tusk']==102 and c['bed']==51
     assert c['arch']==1254 and c['kawara']==10032
     assert c['rib']==1980 and c['strake']==1152

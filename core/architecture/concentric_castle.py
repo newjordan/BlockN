@@ -15,6 +15,7 @@ from .siege_cistern import reservoirs
 from .water_gate import collar
 from .chainhaven import haven
 from .kran import kran
+from .tallage import tallage
 from .historic import Voids
 from .schema import BuildRequest
 
@@ -86,6 +87,7 @@ def build_document():
     bakehouse(c)
     haven(c)
     kran(c)
+    tallage(c)
     return c.document({'typology': 'concentric citadel', 'wards': WARDS, 'keep': keep})
 
 

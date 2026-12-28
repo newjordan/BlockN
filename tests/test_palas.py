@@ -155,3 +155,28 @@ def test_lohengrin_damage():
         foot = paths[i]
         assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
                           or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_kundry_damage():
+    from core.architecture.kundry import intact, clear, route, CENTER
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if p.position[2]>80.4]
+    assert intact(fabric)
+    keys = [p for p in fabric if p.parameters.get('fly') and p.parameters.get('keystone')]
+    assert len(keys)==152
+    for lost in keys:
+        assert not intact(p for p in fabric if p is not lost)
+    for tag in ('wardrobe_step','robe','carriage_deck','fly_beam','fall','return_line','ballast','fly_shell'):
+        value = next(p.parameters[tag] for p in fabric if tag in p.parameters)
+        assert not intact(p for p in fabric if p.parameters.get(tag)!=value)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>76 and p.position[1]>26]
+    assert clear(boxes)
+    paths = list(route())
+    for i in (0,1,2,4,19,33,34,36,39,40,41,43,58,72,73,75,78,79):
+        assert not clear(boxes+[paths[i]])
+    for s in (-1,1):
+        assert not clear(boxes+[Bounds((CENTER+4*s,45,91),(CENTER+4*s+1,46,92))])
+    for i in (19,36,39,58,75,78):
+        foot = paths[i]
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])

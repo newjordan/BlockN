@@ -464,3 +464,97 @@ def test_vesper():
                            for a,b in zip(ring,ring[1:]+ring[:1]))
             for row in rows.values():
                 assert len(row)==24 and closed(row) and not closed(row[1:])
+
+
+def test_raphael():
+    from core.architecture.raphael import hospital, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'raphael':True}))
+    assert c.infirmary and c.cloister
+    hospital(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    parts = np.array([b.parameters.get('raphael') for b in blocks])
+    assert not list(faults(c,boxes))
+    assert len({b.parameters['host_id'] for b in blocks if b.parameters.get('raphael')=='quilt'})==24
+    for part in ('link','court','wards','wing','stair','gallery'):
+        assert next(faults(c,boxes[parts!=part]),None),part
+    x,z = site(c)
+    for s in (-1,1):
+        for u,v,y in [(.5,-23,1),(5,-19,1),(6,-17.4,1),(6,-12.6,3.5),(6,-8.2,6),
+                      (6,-7,5.6),(24,-5.6,6),(18,-4,1),(25,0,1)]:
+            p = np.array([x+s*u,c.b+y,z+v])
+            assert next(faults(c,np.vstack((boxes,[[p-.06,p+.06]]))),None),(s,u,v)
+        for u in range(-24,25,8):
+            rib = [b.mesh.vertices for b in blocks if b.parameters.get('side')==s
+                   and b.parameters.get('cell')==u and b.parameters.get('raphael')=='diagonal']
+
+            def intact(chain):
+                # Bent courses share cap centres, not the rotated rim vertices.
+                return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(chain,chain[1:]))
+
+            assert len(rib)>=24 and intact(rib)
+            for i in range(1,len(rib)-1):
+                assert not intact(rib[:i]+rib[i+1:])
+
+
+def test_emmaus():
+    from core.architecture.emmaus import guesthouse, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'emmaus':True}))
+    assert c.pilgrim and c.cloister
+    guesthouse(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    parts = np.array([b.parameters.get('emmaus') for b in blocks])
+    assert not list(faults(c,boxes))
+    assert len({b.parameters['host_id'] for b in blocks if b.parameters.get('emmaus')=='cover'})==40
+    for part in ('court','hall','stair','landing','walk','chapel'):
+        assert next(faults(c,boxes[parts!=part]),None),part
+    x,z = site(c)
+    for s in (-1,1):
+        for u,v,y in [(.5,-12,1),(5,-11.6,1),(5.5,-9.8,1),(5.5,-5,3.5),(5.5,-1,5),
+                      (5.5,22,1),(8,38,5),(9,10,1),(2,34,5)]:
+            p = np.array([x+s*u,c.b+y,z+v])
+            assert next(faults(c,np.vstack((boxes,[[p-.06,p+.06]]))),None),(s,u,v)
+        for u in range(0,40,8):
+            rib = [b.mesh.vertices for b in blocks if b.parameters.get('side')==s
+                   and b.parameters.get('cell')==u and b.parameters.get('emmaus')=='diagonal']
+
+            def intact(chain):
+                # Bent courses share cap centres, not the rotated rim vertices.
+                return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(chain,chain[1:]))
+
+            assert len(rib)>=24 and intact(rib)
+            for i in range(1,len(rib)-1):
+                assert not intact(rib[:i]+rib[i+1:])
+
+
+def test_horologium():
+    from core.architecture.horologium import transept, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'horologium':True}))
+    assert c.emmaus and c.pilgrim and c.cloister
+    transept(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    tags = [b.parameters.get('horologium') for b in blocks]
+    assert not list(faults(c,boxes))
+    for part in ('link','crossing','parvis','rise','abutment','bridge'):
+        assert next(faults(c,boxes[[t!=part for t in tags]]),None),part
+    x,z = site(c)
+    for s in (-1,1):
+        for u,v,y in [(6,-19,1),(8,-17.8,1),(8,-10,5),(8,-2.2,9),(8,-1,9),(4,0,9),(.4,0,1)]:
+            p = np.array([x+s*u,c.b+y,z+v])
+            assert next(faults(c,np.vstack((boxes,[[p-.06,p+.06]]))),None),(s,u,v)
+    for tag,count in [('house',12),('division',60),('spoke',12),('cable',2)]:
+        assert len({b.parameters['host_id'] for b,t in zip(blocks,tags) if t==tag})==count
+    for r in (.62,3.75,5.18,5.58):
+        ring = [b.mesh.vertices for b,t in zip(blocks,tags) if t==('limb',r)]
+
+        def closed(chain):
+            return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(chain,chain[1:]+chain[:1]))
+
+        assert len(ring)>=5 and closed(ring)
+        for i in range(len(ring)):
+            assert not closed(ring[:i]+ring[i+1:])

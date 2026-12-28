@@ -200,3 +200,36 @@ def test_harir():
     for u,y,v in lanes:
         x,z,f = X+u,origin(m)+v,m.y_f+y
         assert any(faults(m,boxes+[((x-.1,f,z-.1),(x+.1,f+.1,z+.1))]))
+
+
+def test_aljibe():
+    from core.architecture.aljibe import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'aljibe': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass'
+    keys = [p for p in members if p.parameters.get('keystone') and
+            str(p.parameters.get('opening_id')).startswith('aljibe.')]
+    assert len(members)>10000 and len(keys)==75 and intact(keys)
+    for key in keys:
+        assert not intact([p for p in keys if p is not key])
+    for tag in ('filter','spill','conduit','tank','descent','landing'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r and b>X+l and c<origin(m)+end and d>origin(m)+start and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,_ in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='aljibe' and not ok, tag
+        members.insert(i,p)
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        assert any(faults(m,boxes+[((x-.05,f,z-.05),(x+.05,f+.05,z+.05))]))

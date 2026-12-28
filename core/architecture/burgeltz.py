@@ -1080,6 +1080,10 @@ def compose(c):
     mint(c, X, Y, N, pitched_roof)
     from .wollhof import exchange
     exchange(c, X, Y, N, pitched_roof)
+    from .muenzhaus import strike
+    strike(c, X, Y, N, pitched_roof)
+    from .weinhaus import vintage
+    vintage(c, X, Y, N, pitched_roof)
 
     # 10. REFLECT NORTH-POSITIVE PLAN INTO GLTF (-Z = NORTH, +X = EAST)
     # =========================================================================

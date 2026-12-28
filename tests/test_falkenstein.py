@@ -63,3 +63,22 @@ def test_riding_school():
     assert not errors, [(e,[b for b in boxes if b.intersects(e)][:2]) for e in errors[:5]]
     for lane in list(school.routes())[::4]:
         assert lane in school.faults(boxes+[lane])
+
+
+def test_donner():
+    from core.architecture import donner
+    parts = build_document(BuildRequest(product=SWABIA, seed=41, detail='concept')).placements
+    fabric = [p for p in parts if 'donner' in p.parameters or
+              p.parameters.get('thunder') and p.parameters.get('keystone')]
+    assert len(fabric) == 744 and donner.intact(fabric)
+    for lost in fabric:
+        assert not donner.intact(p for p in fabric if p is not lost)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>135 and p.position[0]>114]
+    errors = list(donner.faults(boxes))
+    assert not errors, [(e,[b for b in boxes if b.intersects(e)][:2]) for e in errors[:5]]
+    for lane in list(donner.routes())[::12]:
+        assert lane in donner.faults(boxes+[lane])
+    for lane in list(donner.routes())[::44]:
+        bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
+                   b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
+        assert lane in donner.faults(b for b in boxes if b is not bed)

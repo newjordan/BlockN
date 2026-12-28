@@ -14,11 +14,11 @@ def levels(c):
     return base, apex, np.linspace(0, (apex-base)*.87, tiers+1)
 
 
-def needle(c, x, z):
+def needle(c, x, z, *, elevation=None, radius=None):
     from .cathedral import pointed_arc, cusped_loop
-    base, apex, beds = levels(c)
+    base, apex, beds = elevation if elevation is not None else levels(c)
     height = apex-base
-    radius = c.w*.081
+    radius = c.w*.081 if radius is None else radius
     center = np.array([x, base, z])
     up = np.array([0., 1., 0.])
     def reach(y):

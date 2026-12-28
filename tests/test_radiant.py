@@ -192,3 +192,93 @@ def test_requiem():
     for x,v,y in list(route())[::50]:
         obstruction = box(extents=[.25,.5,.25]).apply_translation([X+x,y+1,c.cross+v])
         assert next(faults(np.concatenate([tri,obstruction.triangles]),c.cross),None)
+
+
+def test_seraph():
+    from core.architecture.seraph import X, faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'organ':True}))
+    c.foundation()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, parts = {}, {}
+    for b in blocks:
+        if key := b.parameters.get('galilee_key'):
+            rings.setdefault(key[:3],[]).append(b.mesh)
+        parts.setdefault(b.parameters.get('seraph'),[]).append(b.mesh)
+    assert len(rings)==80
+    for chain in rings.values():
+        assert len(chain)==21 and bonded(chain) and all(m.is_volume for m in chain)
+        assert not bonded(chain[:10]+chain[11:])
+    for s in (-1,1):
+        for k in range(3):
+            for i in range(13):
+                chain = parts['pipe',s,k,i]
+                assert bonded(chain) and all(m.is_volume for m in chain)
+                assert not bonded(chain[:1]+chain[2:])
+                assert np.isclose(chain[-1].bounds[1,1],parts['lip',s,k,i][0].bounds[0,1])
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(tri,c.cross))
+    for part in ('link','loft',('landing',1),('pump',-1),('rise',1,0),('rise',-1,15),('rise',1,29)):
+        damaged = np.concatenate([b.mesh.triangles for b in blocks if b.parameters.get('seraph')!=part])
+        assert next(faults(damaged,c.cross),None),part
+    for x,v,y in list(route())[::35]:
+        obstruction = box(extents=[.25,.5,.25]).apply_translation([X+x,y+1,c.cross+v])
+        assert next(faults(np.concatenate([tri,obstruction.triangles]),c.cross),None)
+
+
+def test_angelus():
+    from core.architecture.angelus import Z, faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'angelus':True}))
+    c.foundation()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, parts = {}, {}
+    for b in blocks:
+        if key := b.parameters.get('galilee_key'):
+            rings.setdefault(key[:3],[]).append(b.mesh)
+        parts.setdefault(b.parameters.get('angelus'),[]).append(b.mesh)
+    assert len(rings)==20
+    for chain in rings.values():
+        assert len(chain)==21 and bonded(chain) and not bonded(chain[:10]+chain[11:])
+    for s in (-1,1):
+        for j in range(8):
+            ring = [parts['bell',s,j,i][0] for i in range(16)]
+            assert all(m.is_volume for m in ring) and bonded(ring+ring[:1])
+            for i in range(16):
+                assert not bonded([ring[i-1],ring[(i+1)%16]])
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(tri))
+    for part in ('bridge',('landing',1),('deck',-1),('step',1,0),('step',-1,37),('step',1,59)):
+        damaged = np.concatenate([b.mesh.triangles for b in blocks if b.parameters.get('angelus')!=part])
+        assert next(faults(damaged),None),part
+    for x,v,y in list(route())[::32]:
+        obstruction = box(extents=[.25,.5,.25]).apply_translation([x,y+1,Z+v])
+        assert next(faults(np.concatenate([tri,obstruction.triangles])),None)
+
+
+def test_aurelia():
+    from core.architecture.aurelia import Z, faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'aurelia':True}))
+    c.foundation()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, pitches = {}, {}
+    for b in blocks:
+        if key := b.parameters.get('galilee_key'):
+            rings.setdefault(key[:3],[]).append(b.mesh)
+        tag = b.parameters.get('aurelia')
+        if tag and tag[0]=='pitch':
+            pitches.setdefault(tag[1:4],[]).append(b.mesh)
+    assert len(rings)==40 and len(pitches)==108
+    for chain in [*rings.values(),*pitches.values()]:
+        mid = len(chain)//2
+        assert all(m.is_volume for m in chain) and bonded(chain)
+        assert not bonded(chain[:mid]+chain[mid+1:])
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(tri))
+    for part in ('crypt','lid','altar',('bridge',1),('down',0),('down',19),('up',-1,11)):
+        damaged = np.concatenate([b.mesh.triangles for b in blocks if b.parameters.get('aurelia')!=part])
+        assert next(faults(damaged),None),part
+    for x,v,y in list(route())[::50]:
+        obstruction = box(extents=[.25,.5,.25]).apply_translation([x,y+1,Z+v])
+        assert next(faults(np.concatenate([tri,obstruction.triangles])),None)
