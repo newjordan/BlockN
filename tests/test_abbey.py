@@ -1,0 +1,466 @@
+import numpy as np
+from core.architecture.abbey import refectory, entrance, clear_aisle
+from core.architecture.cathedral import ARCHITECT, BuildDocument, BuildRequest, Cathedral
+from core.architecture.compiler import compile_document
+
+
+def test_refectory():
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', parameters={'refectory':True}))
+    x,z = entrance(c)
+    refectory(c,x,z)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = [b.mesh.bounds for b in blocks]
+    assert clear_aisle(c,boxes)
+    for v in (.3,8,15):
+        p = np.array([x,c.b+1,z-v])
+        assert not clear_aisle(c,[*boxes,[p-.1,p+.1]])
+    for ring in range(32):
+        stones = [b.mesh for b in blocks if b.parameters.get('ring')==ring
+                  and b.parameters['component_role']=='cloister_rib']
+        def keyed(chain):
+            return all((np.linalg.norm(a.vertices[:,None]-b.vertices,axis=2).min(1)<1e-5).sum()>=4
+                       for a,b in zip(chain,chain[1:]))
+        assert len(stones)==31 and all(m.is_volume for m in stones)
+        assert keyed(stones) and not keyed(stones[:15]+stones[16:])
+
+
+def test_dorter_night_stair():
+    from core.architecture.abbey import dormitory, night_route
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', parameters={'dormitory':True}))
+    x,z = entrance(c)
+    dormitory(c,x+9.6,z)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert night_route(c,boxes)
+    for i in (0,12,23):
+        p = np.array([x+11.8,c.b+.18*(i+1),z-3.75-.3*i])
+        keep = abs(boxes[:,1,1]-p[1])>.00001
+        tread = (boxes[:,0,2]<p[2]) & (boxes[:,1,2]>p[2]) & (boxes[:,0,0]>x+10.9)
+        assert not night_route(c,boxes[keep | ~tread])
+        assert not night_route(c,[*boxes,[p+[0,.8,0],p+[.1,1,.1]]])
+
+
+def test_infirmary():
+    from core.architecture.infirmary import ward, rounds, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'infirmary':True}))
+    assert c.cloister
+    ward(c)
+    x,z = site(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    # Include the existing walk floor at the link's threshold.
+    walk = [[x-1,0,z-7],[x+1,c.b,z-4]]
+    assert rounds(c,[*boxes,walk])
+    assert not rounds(c,[walk]+[box for box,b in zip(boxes,blocks) if b.parameters.get('register')!='link'])
+    for u,v in [(0,-2),(0,0),(0,13),(-2,2),(2,22)]:
+        p = np.array([x+u,c.b+1,z+v])
+        assert not rounds(c,[*boxes,walk,[p-.1,p+.1]])
+    cells = {}
+    for b in blocks:
+        if b.parameters.get('register')=='ward_web':
+            assert b.mesh.is_volume
+            cells.setdefault(tuple(b.parameters['cell']),[]).append(b.mesh.volume)
+    assert len(cells)==18
+    volumes = [sum(parts) for parts in cells.values()]
+    assert np.allclose(volumes,volumes[0])
+    assert not np.isclose(sum(cells[(0,3)][1:]),volumes[0])
+
+
+def test_matins_passage():
+    from core.architecture.abbey import dormitory
+    from core.architecture.matins import plan, faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'matins':True,'dormitory':True}))
+    x,z,e,n,start = plan(c)
+    dormitory(c,x,z+14.1)
+    c.foundation()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(c,boxes))
+    for part in ('vesper_step','bridge','landing'):
+        assert list(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]))
+    for u,v,y in [(x+4,z,5),(e,z,5),(e,0,5),(e,n,5),(start+4,n,3),(start-1,n,1)]:
+        p = np.array([u,c.b+y,v])
+        assert list(faults(c,[*boxes,[p-.1,p+.1]]))
+    ring = [b.mesh for b in blocks if b.parameters.get('register')=='matins' and
+            b.parameters['component_role']=='cloister_rib' and tuple(b.parameters['bay'])==(3,12)]
+    def joined(chain):
+        return all((np.linalg.norm(a.vertices[:,None]-b.vertices,axis=2).min(1)<1e-5).sum()>=4
+                   for a,b in zip(chain,chain[1:]))
+    assert len(ring)==13 and joined(ring) and not joined(ring[:6]+ring[7:])
+
+
+def test_great_chapter():
+    from core.architecture.cloister import chapter_house
+    from core.architecture.great_chapter import faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'great_chapter':True}))
+    x,z = site(c)
+    chapter_house(c,x-16,z)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(c,boxes))
+    assert list(faults(c,boxes[[b.parameters.get('register')!='council' for b in blocks]]))
+    for u,v in [(-15,0),(-7,0),(-5,0),(-2,0),(2,0),(0,2),(0,-2)]:
+        p = np.array([x+u,c.b+1,z+v])
+        assert list(faults(c,[*boxes,[p-.1,p+.1]]))
+    palm = sorted([b.mesh.bounds[:,1] for b in blocks if b.parameters.get('register')=='palm'],key=min)
+    def carries(rows):
+        return np.allclose([c.b]+[b for a,b in rows],[a for a,b in rows]+[c.b+6.6])
+    assert carries(palm) and not carries(palm[:2]+palm[3:])
+    cells = {}
+    for b in blocks:
+        p = b.parameters
+        if p.get('register')=='palm_vault' and p['unit']=='fan':
+            assert b.mesh.is_volume
+            cells.setdefault(tuple(p['cell']),[]).append(b.mesh.volume)
+    assert len(cells)==4
+    for stones in cells.values():
+        assert np.isclose(sum(stones),sum(cells[(-1,0)]))
+        assert not np.isclose(sum(stones[1:]),sum(stones))
+
+
+def test_pilgrims_hospital():
+    from core.architecture.hospice import guest_gate, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'hospice':True}))
+    guest_gate(c)
+    from core.architecture.masonry import placement_is_masonry_cube, placement_is_oversized
+    assert not any(placement_is_oversized(p) for p in c.placements if placement_is_masonry_cube(p))
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(c,boxes))
+    for part in ('causeway','chapel_flags','terrace','mercy_step'):
+        assert list(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]))
+    x,z = site(c)
+    for u,v,y in [(0,-2,1),(0,18,1),(-3,7.5,1),(3,1.5,1),(4.8,8,4),(3,13.5,6),(0,5,6)]:
+        p = np.array([x+u,c.b+y,z+v])
+        assert list(faults(c,[*boxes,[p-.1,p+.1]]))
+    for j in range(30):
+        chain = [b.mesh for b in blocks if b.parameters.get('register')=='gate_vault'
+                 and b.parameters['ring']==j]
+        def joined(row):
+            return all((np.linalg.norm(a.vertices[:,None]-b.vertices,axis=2).min(1)<1e-5).sum()>=4
+                       for a,b in zip(row,row[1:]))
+        assert len(chain)==23 and all(m.is_volume for m in chain)
+        assert joined(chain) and not joined(chain[:11]+chain[12:])
+
+
+def test_four_fires():
+    from core.architecture.kitchen import faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', variant='rayonnant',
+                               parameters={'kitchen':True}))
+    refectory(c,*entrance(c))
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(c,boxes))
+    for part in ('service','court','invert','cover','pavement'):
+        assert list(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]))
+    x,z = site(c)
+    for u,v,y in [(0,16,1),(0,10,1),(0,6,1),(2,1,-.2),(-2,1,-.2),(0,0,14),(2,2,1),(-2,-2,1)]:
+        p = np.array([x+u,c.b+y,z+v])
+        assert list(faults(c,[*boxes,[p-.06,p+.06]]))
+    def joined(row):
+        return all((np.linalg.norm(a.vertices[:,None]-b.vertices,axis=2).min(1)<1e-5).sum()>=4
+                   for a,b in zip(row,row[1:]))
+    for part,count,key in [('service_vault',12,'ring'),('smoke',16,'course')]:
+        for j in range(count):
+            row = [b.mesh for b in blocks if b.parameters.get('register')==part and b.parameters[key]==j]
+            assert all(m.is_volume for m in row)
+            if part=='smoke':
+                row.append(row[0])
+            mid = len(row)//2
+            assert joined(row) and not joined(row[:mid]+row[mid+1:])
+
+
+def test_physic_garden():
+    from core.architecture.infirmary import ward, site
+    from core.architecture.physic import faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', variant='rayonnant',
+                               parameters={'physic':True}))
+    ward(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    bases = [b for b in blocks if b.parameters.get('register')=='garden_pier'
+             and abs(b.mesh.bounds[0,1]-c.b)<1e-5]
+    assert len(bases)==24
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(c,boxes))
+    for part in ('walk','ward','choir','gradus','sanctuary'):
+        assert list(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]))
+    x,z = site(c)
+    for u,v in [(6.3,6),(6.3,18),(8.6,12),(20.6,12),(16,6),(12,18),(0,24.3),(0,33.2),(0,34.5)]:
+        p = np.array([x+u,c.b+1,z+v])
+        assert list(faults(c,[*boxes,[p-.08,p+.08]]))
+    for part,count in [('garden_web',12),('chapel_web',3)]:
+        cells = {}
+        for b in blocks:
+            if b.parameters.get('register')==part:
+                assert b.mesh.is_volume
+                cells.setdefault(tuple(b.parameters['cell']),[]).append(b.mesh.volume)
+        assert len(cells)==count
+        volume = sum(next(iter(cells.values())))
+        for stones in cells.values():
+            assert np.isclose(sum(stones),volume)
+            assert not np.isclose(sum(stones[:-1]),volume)
+
+
+def test_great_drain():
+    from core.architecture.abbey import dormitory, night_route
+    from core.architecture.waterworks import faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', variant='rayonnant',
+                               parameters={'waterworks':True}))
+    x,z = entrance(c)
+    dormitory(c,x+9.6,z)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert night_route(c,boxes)
+    assert not list(faults(c,boxes))
+    for part in ('invert','bridge','aisle','garth'):
+        assert list(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]))
+    x,z = site(c)
+    for u,v,y in [(-12,-1,1.5),(12,-1,.6),(0,4,5),(0,2.1,5),(-9.6,35.5,1)]+[
+            (-5.775+i*1.65,-1,4.4) for i in range(8)]:
+        p = np.array([x+u,c.b+y,z+v])
+        assert list(faults(c,[*boxes,[p-.08,p+.08]]))
+    rings = {}
+    for b in blocks:
+        part = b.parameters.get('register')
+        if part in ('necessary','race'):
+            assert b.mesh.is_volume
+            rings.setdefault((part,round(b.mesh.centroid[0],4)),[]).append(b.mesh)
+    assert len(rings)==48
+    def joined(row):
+        return all((np.linalg.norm(a.vertices[:,None]-b.vertices,axis=2).min(1)<1e-5).sum()>=4
+                   for a,b in zip(row,row[1:]))
+    for row in rings.values():
+        assert len(row)==19 and joined(row) and not joined(row[:9]+row[10:])
+
+
+def test_great_peter():
+    from core.architecture.abbey_tower import accessible, belfry, site
+    from core.architecture.foundry import faults, mould_house
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', variant='rayonnant',
+                               parameters={'foundry':True}))
+    belfry(c)
+    mould_house(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert accessible(c,boxes)
+    assert not list(faults(c,boxes))
+    for part in ('apron','pit_step','pit','walk','lift_step','landing','bridge'):
+        assert list(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]))
+    x,z = site(c)
+    for u,v,y in [(0,-38.5,1),(-1.75,-27,-.4),(0,-24.15,-1),(3.2,-28,1),
+                  (3.2,-21,3),(2,-17,5),(0,-13.9,5),(0,-8,5),(0,-3.6,5)]:
+        p = np.array([x+u,c.b+y,z+v])
+        assert list(faults(c,[*boxes,[p-.08,p+.08]]))
+    cells = [[] for _ in range(3)]
+    for b in blocks:
+        if b.parameters.get('register') in ('mould_web','peter'):
+            assert b.mesh.is_volume
+            if 'cell' in b.parameters:
+                cells[b.parameters['cell']].append(b.mesh.volume)
+    for cell in cells:
+        assert np.isclose(sum(cell),sum(cells[0])) and not np.isclose(sum(cell[:-1]),sum(cells[0]))
+
+
+def test_golden_fleece():
+    from core.architecture.wool_exchange import exchange, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept',variant='rayonnant',
+                               parameters={'wool_exchange':True}))
+    exchange(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(c,boxes))
+    for part in ('market','forecourt','merchant','landing','guild_flags','approach'):
+        assert next(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]),None)
+    x,z = site(c)
+    for u,v,y in [(0,18,1),(3,-14.4,1),(4,5,1),(-4,0,1),(2,-10,1),(3,-21,5),(-3,-17,8),
+                  (3,-13,8),(-3,-12,9),(0,9,8),(3,6,9)]:
+        p = np.array([x+u,c.b+y,z+v])
+        assert next(faults(c,[*boxes,[p-.08,p+.08]]),None)
+    rings = [[] for _ in range(90)]
+    cells = [[] for _ in range(8)]
+    for b in blocks:
+        part = b.parameters.get('register')
+        if part in ('fleece','guild'):
+            assert b.mesh.is_volume
+            if part=='fleece':
+                rings[b.parameters['ring']].append(b.mesh)
+            else:
+                cells[b.parameters['cell']].append(b.mesh.volume)
+    for cell in cells:
+        assert np.isclose(sum(cell),sum(cells[0])) and not np.isclose(sum(cell[:-1]),sum(cells[0]))
+    def continuous(row):
+        return all((np.linalg.norm(a.vertices[:,None]-b.vertices,axis=2).min(1)<1e-5).sum()>=4
+                   for a,b in zip(row,row[1:]))
+    for row in rings:
+        assert len(row)==19 and continuous(row) and not continuous(row[:9]+row[10:])
+
+
+def test_saint_james():
+    from core.architecture.hospice import guest_gate, site
+    from core.architecture.pilgrim import longhouse, faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'pilgrim':True}))
+    guest_gate(c)
+    longhouse(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(c,boxes))
+    for part in ('link','pilgrim_flags','hearth','hospital','mercy_step','chapel_flags'):
+        assert next(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]),None)
+    x,z = site(c)
+    for u,v,y in [(0,20,1),(0,70,1),(1.6,27,1),(-1.6,49,1),(4.8,6,3),(0,8,6)]+[
+            (s*u,v,y) for s in (-1,1) for v in (34,58) for u,y in [(4,1),(5.44,5),(5.44,12)]]:
+        p = np.array([x+u,c.b+y,z+v])
+        assert next(faults(c,[*boxes,[p-.08,p+.08]]),None)
+    cells = [[] for _ in range(6)]
+    for b in blocks:
+        if b.parameters.get('register')=='pilgrim_web':
+            assert b.mesh.is_volume
+            cells[b.parameters['cell']].append(b.mesh.volume)
+    for cell in cells:
+        assert np.isclose(sum(cell),sum(cells[0])) and not np.isclose(sum(cell[:-1]),sum(cells[0]))
+
+
+def test_lazarus():
+    from core.architecture.infirmary import ward
+    from core.architecture.lazarus import faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'lazarus':True}))
+    ward(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(c,boxes)), list(faults(c,boxes))[:3]
+    for part in ('ward','hospital_flags','dispensary_step','dispensary'):
+        assert next(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]),None)
+    x,z = site(c)
+    for u,v,y in [(0,0,1),(0,13,1)]+[(s*u,v,y) for s in (-1,1) for u,v,y in
+            [(5.5,29,1),(4.7,15,1),(1.45,23,1),(1.45,29,5),(6,33,5)]]:
+        p = np.array([x+u,c.b+y,z+v])
+        assert next(faults(c,[*boxes,[p-.08,p+.08]]),None)
+    cells = {(u,j):[] for u in (-6,0,6) for j in range(6)}
+    for b in blocks:
+        if b.parameters.get('register')=='lazarus_web':
+            assert b.mesh.is_volume
+            cells[tuple(b.parameters['cell'])].append(b.mesh.volume)
+    for cell in cells.values():
+        assert np.isclose(sum(cell),sum(cells[0,0])) and not np.isclose(sum(cell[:-1]),sum(cells[0,0]))
+
+
+def test_watermill():
+    from core.architecture.infirmary import ward
+    from core.architecture.watermill import faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'watermill':True}))
+    ward(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    x,z = site(c)
+    assert not list(faults(c,boxes)), list(faults(c,boxes))[:3]
+    for part in ('race_bed','flags','loft','mill_step','bridge'):
+        assert next(faults(c,np.delete(boxes,[i for i,b in enumerate(blocks)
+                    if b.parameters.get('register')==part],axis=0)),None), part
+    for s in (-1,1):
+        for v,y in [(3,-4),(13,-4.8),(25,-4),(19,1),(25,5),(28,5)]:
+            p = np.array([x+s*5,c.b+y,z+v])
+            assert next(faults(c,np.vstack((boxes,[[p-.06,p+.06]]))),None)
+    for part,count in [('float',64),('rim',128),('spoke',32),('quern',144)]:
+        meshes = [b.mesh for b in blocks if b.parameters.get('register')==part]
+        assert len(meshes)==count and all(m.is_volume for m in meshes)
+
+
+def test_columba():
+    from core.architecture.infirmary import ward
+    from core.architecture.columba import faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'dovecote':True}))
+    ward(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    errors = list(faults(c,boxes))
+    assert not errors, errors[:3]
+    for part in ('hall_flags','court','loft','tithe_step'):
+        assert next(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]),None)
+    x,z = site(c)
+    for u,v,y in [(0,0,1),(0,24,1),(0,27,1),(0,33,1)]+[
+            (5*s,v,y) for s in (-1,1) for v,y in [(4,1),(11,5),(14,5),(23,5)]]:
+        p = np.array([x+u,c.b+y,z+v])
+        assert next(faults(c,np.vstack((boxes,[[p-.06,p+.06]]))),None)
+    for part in ('skin','lip','web','mantle'):
+        stones = [b for b in blocks if b.parameters.get('register')==part]
+        assert len(stones)==768 and all(b.mesh.is_volume for b in stones)
+        for course in {b.parameters['course'] for b in stones}:
+            row = sorted((b for b in stones if b.parameters['course']==course),key=lambda b:b.parameters['sector'])
+            assert len(row)==48
+            if part!='web':
+                def closed(chain):
+                    return all((np.linalg.norm(a.mesh.vertices[:,None]-b.mesh.vertices,axis=2).min(1)<1e-5).sum()>=4
+                               for a,b in zip(chain,chain[1:]+chain[:1]))
+                assert closed(row) and not closed(row[1:])
+
+
+def test_blaise_fullery():
+    from core.architecture.infirmary import ward
+    from core.architecture.watermill import faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'fullery':True}))
+    ward(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    errors = list(faults(c,boxes))
+    assert not errors, errors[:4]
+    for part in ('sole','terrace','threshold','mill_step','loft','race_bed'):
+        assert next(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]),None),part
+    x,z = site(c)
+    for s in (-1,1):
+        for u,v,y in [(5,6,-4),(5,13,-4.8),(5,19,1),(5,25,5),(7.5,33,5),(16,33,1),(22,33,6)]:
+            p = np.array([x+s*u,c.b+y,z+v])
+            assert next(faults(c,np.vstack((boxes,[[p-.06,p+.06]]))),None)
+        bank = [b for b in blocks if b.parameters.get('bank')==s]
+        for j in range(32):
+            row = [b.mesh for b in bank if b.parameters.get('register')=='tunnel' and b.parameters['ring']==j]
+            def joined(chain):
+                return all((np.linalg.norm(a.vertices[:,None]-b.vertices,axis=2).min(1)<1e-5).sum()>=4
+                           for a,b in zip(chain,chain[1:]))
+            assert len(row)==21 and joined(row) and not joined(row[:10]+row[11:])
+        for i in range(4):
+            cam,arm,head = [b.mesh for b in bank if b.parameters.get('station')==i]
+            assert all(m.is_volume for m in (cam,arm,head))
+            raised = (i%2==0)==(s>0)
+            assert (cam.bounds[1,1]>c.b+1.3)==raised
+            assert (head.bounds[0,1]>c.b+.7)==raised
+            assert np.isclose(arm.bounds[1,1],head.bounds[1,1]+.2)
+
+
+def test_vesper():
+    from core.architecture.foundry import mould_house
+    from core.architecture.vesper import faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'foundry':True}))
+    mould_house(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    errors = list(faults(c,boxes))
+    assert not errors, errors[:5]
+    for part in ('bed','bed_step','kiln_flags','haul','pattern_floor','pattern_step'):
+        assert next(faults(c,boxes[[b.parameters.get('register')!=part for b in blocks]]),None),part
+    x,z = site(c)
+    for s in (-1,1):
+        for u,v,y in [(5,-57.8,15),(5,-59.6,1),(7.2,-49,0),(7.2,-52,-1),
+                      (10,-45,3),(10,-55,5),(6,-40,1),(1,-51,1)]:
+            p = np.array([x+s*u,c.b+y,z+v])
+            assert next(faults(c,np.vstack((boxes,[[p-.06,p+.06]]))),None),(u,v)
+        for part,n in [('flue',24),('hood',4),('casting',7)]:
+            rows = {}
+            for b in blocks:
+                if b.parameters.get('bank')==s and b.parameters.get('register')==part:
+                    assert b.mesh.is_volume
+                    rows.setdefault(b.parameters['level'],[]).append(b.mesh.vertices)
+            assert len(rows)==n
+            def closed(ring):
+                return all((np.linalg.norm(a[:,None]-b,axis=2).min(1)<1e-5).sum()>=4
+                           for a,b in zip(ring,ring[1:]+ring[:1]))
+            for row in rows.values():
+                assert len(row)==24 and closed(row) and not closed(row[1:])

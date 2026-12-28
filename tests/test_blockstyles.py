@@ -48,3 +48,48 @@ def test_seld_with_its_door_on_the_street_line_passes_every_rule(row, seed):
     assert not any(z < 0 and y <= 2 for (x, y, z) in b.blocks)
     r = R.score_building(b, tradition="english-medieval", purpose="shop")
     assert r["passed"] == r["total"], [c for c in r["checks"] if not c["pass"]]
+
+
+@pytest.mark.parametrize("product,tradition,climate,covering", [
+    ("aegean-cottage", "aegean", "warm", "flat-earth"),
+    ("dutch-canal-house", "dutch-golden-age", "temperate", "plain-tile"),
+    ("persian-court-house", "persian", "dry", "flat-earth"),
+    ("japanese-minka", "japanese-minka", "temperate", "east-asian-tile"),
+])
+def test_new_style_replays_as_a_block_product(product, tradition, climate, covering):
+    from core.architecture.blockcraft import build
+
+    assert tradition in BS.for_climate(climate)
+    for seed in range(12):
+        b = build(product, seed=seed)
+        assert b.blocks == BS.build(tradition, BS.purpose_of(tradition), seed=seed).blocks
+        assert R.load_path(b)["floating"] == 0
+        assert R.roof(b)["covering"] == covering
+    assert build(product, seed=0).blocks != build(product, seed=1).blocks
+
+
+@pytest.mark.parametrize("product", ["aegean-cottage", "japanese-minka", "dutch-canal-house", "persian-court-house"])
+def test_new_style_exports_via_block_cli(product, tmp_path, capsys):
+    import json
+    from cli import main
+
+    assert main(["voxels", product, "--blocks", "--out", str(tmp_path)]) == 0
+    manifest = json.loads((tmp_path / "build.blocks.json").read_text())
+    stdout = json.loads(capsys.readouterr().out)
+    assert stdout["product"] == product
+    assert stdout["blocks"] == manifest["block_count"] > 0
+    assert "setblock" in (tmp_path / "build.mcfunction").read_text()
+
+
+@pytest.mark.parametrize("style,climate,signature", [
+    ("dutch-golden-age", "temperate", "neck gable"),
+    ("persian", "dry", "vented wind tower"),
+])
+def test_new_regional_town_places_the_selected_architect(style, climate, signature):
+    from core.architecture.blocktown import town
+
+    b = town(seed=3, street_style=style, houses=12, with_mine=False)
+    assert b.town["street_style"] == style
+    assert b.town["climate"] == climate
+    assert any(plot["kind"] == "townhouse" and signature in plot["storeys"]
+               for plot in b.town["houses"])

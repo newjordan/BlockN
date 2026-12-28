@@ -47,13 +47,13 @@ class CatalogTests(unittest.TestCase):
                     "angkor-temple-mountain", "swahili-stone-house", "minangkabau-timber", "chacoan-sandstone",
                     "brutalist-concrete", "mesopotamian-ziggurat", "buddhist-stupa", "muscovite-church",
                     "zimbabwe-dry-stone", "lalibela-rock-hewn", "artdeco-setback", "geodesic-lattice",
-                    "tibetan-fortress-palace", "mughal-garden-tomb"):
+                    "tibetan-fortress-palace", "mughal-garden-tomb", "railway-platform-timber", "precast-market-grid", "corbelled-waystation-gallery", "marsh-boardwalk-timber", "timber-lattice-court", "new-england-saltbox"):
             self.assertGreaterEqual(len(traditions[key]["rules"]), 4)
 
 
 # Traditions with no wall core to fill: single-skin coral rag, a timber frame, thin coursed sandstone
 # and cast concrete. Their bill is still checked for completeness.
-UNFILLED = {"swahili", "minangkabau", "chacoan", "brutalist"}
+UNFILLED = {"swahili", "minangkabau", "chacoan", "brutalist", "andalusi", "ottoman", "railway", "pumphouse", "precast", "corbel", "boardwalk", "latticecourt", "northlight", "venetian", "streamline", "saltbox", "shotgun", "tithebarn", "chalet", "turfhouse", "catalancellar", "coveredbridge", "iban", "castiron", "roundbarn", "alsatian", "horreum", "insula", "romanesque", "hammerhall", "circus", "romanbridge", "machiya", "canalhouse", "campanile", "hypocaust", "tinos", "poldermill", "yagura"}
 
 
 class BuildTests(unittest.TestCase):

@@ -16,6 +16,7 @@ import sys
 
 from .historic import Composer, Form, clamp, extent, hull
 from .schema import ArchitectInfo
+from . import precinct
 
 ARCHITECT = ArchitectInfo("pagoda", "1.0.0", "Pagoda Architect")
 STYLE = "japanese"
@@ -23,15 +24,18 @@ KINDS = {
     "core_fill": "core",
     "podium": "foundation", "podium_paving": "slab", "step": "circulation", "foundation_stone": "foundation",
     "post": "column", "inner_post": "column", "central_pillar": "column", "strut": "column",
-    "sill_beam": "beam", "tie_beam": "beam", "head_plate": "beam", "eave_purlin": "beam", "cross_beam": "beam",
+    "sill_beam": "beam", "tie_beam": "beam", "head_plate": "beam", "wall_seat": "beam", "collar": "beam", "eave_purlin": "beam", "cross_beam": "beam",
     "rafter": "beam", "bracket_block": "bracket", "bracket_arm": "bracket",
     "panel": "infill", "door": "infill", "lattice": "infill",
     "eave_roof": "roof", "balcony": "platform", "railing": "ornament", "sorin": "ornament",
 }
+KINDS.update(precinct.KINDS_GATE)
+KINDS.update(precinct.KINDS)
 FORMS = {form.name: form for form in (
     Form("japanese-pagoda", "Timber pagoda: diminishing storeys, bracketed deep eaves, free central pillar and finial",
          (15, 33, 15), ("five-storey", "three-storey"),
          frozenset({"podium", "post", "tie_beam", "bracket_arm", "eave_roof", "central_pillar", "cross_beam", "sorin"}),
+         parameters=("precinct", "screens"),
          rules={"height_to_width": [1.3, 2.6], "depth_to_width": [0.95, 1.05],
                 "width_meaning": "span of the lowest eaves", "plan": "three bays square",
                 "structure": "post-and-beam timber frame with bracket sets; central pillar bears only the finial"}),
@@ -49,7 +53,7 @@ SUBSTANCES = {
     "podium": "limestone", "podium_paving": "limestone",
     "step": "granite", "foundation_stone": "granite",
     "post": "cedar", "inner_post": "cedar", "central_pillar": "cedar", "strut": "cedar",
-    "sill_beam": "cedar", "tie_beam": "cedar", "head_plate": "cedar",
+    "sill_beam": "cedar", "tie_beam": "cedar", "head_plate": "cedar", "wall_seat": "cedar", "collar": "cedar",
     "eave_purlin": "cedar", "cross_beam": "cedar", "rafter": "cedar",
     "bracket_block": "cedar", "bracket_arm": "cedar",
     "panel": "lime-plaster", "door": "cedar", "lattice": "cedar",
@@ -57,6 +61,11 @@ SUBSTANCES = {
     "balcony": "cedar", "railing": "cedar", "sorin": "copper-sheet",
 }
 DEFAULT_SUBSTANCE = "cedar"
+PALETTE.update(bonsho=(80,122,105,255), sling=(58,80,72,255))
+SUBSTANCES.update(bonsho="bell-bronze", sling="wrought-iron", bellroof="clay-roof-tile")
+SUBSTANCES.update(pad="granite", path="granite", pantile="clay-roof-tile", crest="clay-roof-tile")
+PALETTE.update(latticebar=(91,48,29,255), stile=(115,54,29,255), washi=(250,237,198,255))
+PALETTE.update(engawa=(182,127,79,255), kumiko=(87,48,32,255), common=(113,55,31,255), crest=(48,50,56,255))
 
 
 class Pagoda(Composer):
@@ -93,6 +102,10 @@ class Pagoda(Composer):
                      radius=.35 - .05 * index, height=y1 - y0, sections=12, splice=index,
                      construction="hinoki cypress log")
         self.sorin(top, finial)
+        if not isinstance(self.request.parameters.get("precinct", False), bool):
+            raise ValueError("precinct must be boolean")
+        if self.request.parameters.get("precinct"):
+            precinct.attach(self)
         return self.document({"typology": f"{storeys}-storey pagoda", "storeys": storeys,
                               "body_widths": [round(v, 3) for v in widths],
                               "eave_overhangs": [round(v, 3) for v in hangs],
@@ -151,48 +164,39 @@ class Pagoda(Composer):
                 for j in range(bars):
                     x = x0 + (x1 - x0) * (j + .5) / bars
                     self.member("lattice", x - .035, x + .035, sill + .9, head - .9, -c - .07, -c - .04, storey=k)
-        # Bracket sets: a bearing block, an arm along the wall and an arm stepping out.
         reach = hang * .36
-        for x in marks:
-            if x != c:                                      # each side owns its left corner
-                self.member("bracket_block", x - 1.2 * r, x + 1.2 * r, head, head + .22, -c - 1.2 * r, -c + 1.2 * r, storey=k)
-            for y, out in ((head + .22, reach * .55), (head + .42, reach)):
-                self.member("bracket_arm", x - .8 * r, x + .8 * r, y, y + .2, -c - out, -c + .5 * r, storey=k,
-                            construction="stepped bracket arm")
-            if abs(x) != c:
-                self.member("bracket_arm", x - 2.6 * r, x + 2.6 * r, head + .22, head + .42, -c - .7 * r, -c + .7 * r,
-                            storey=k, construction="wall bracket arm")
-        rise = y1 - (head + .3)
-        inner = (above + .12) if above else .55
-        eave = c + hang
-        count = int(2 * eave / (.9 if self.detail == "standard" else .5)) if self.detail != "concept" else 0
-        for j in range(count):
-            x = -eave + .2 + (2 * eave - .4) * j / max(1, count - 1)
-            if abs(x) > c + reach:
-                continue                                    # corner rafters fan from the hip instead
-            # Rafters follow the sag of the roof in three scarfed lengths.
-            reach_u = (eave - c) / (eave - inner)
-            for part in range(3):
-                pts = []
-                for u in (reach_u * part / 3, reach_u * (part + 1) / 3):
-                    half = eave + (inner - eave) * u
-                    y = self.roof_y(u, x / eave, head + .3, rise, hang) - .15
-                    pts += [(x * half / eave + sx * .05, y + dy, -half) for sx in (-1, 1) for dy in (0, -.1)]
-                self.mesh("rafter", hull(pts), storey=k)
-        self.roof_side(k, eave, inner, head + .3, rise, hang)
+        self.kumimono(k, marks, head, plate, reach)
+        self.eaves(k, c, hang, above + .12 if above else .55, plate, y1, reach)
         self.spin(start)
         self.ring("head_plate", c, plate - .16, plate, 1.6 * r, storey=k)
-        self.ring("eave_purlin", c + reach, plate - .16, plate, 1.4 * r, storey=k)
-        if above:
-            # Beams across the frame carry the storey above on short struts.
-            for sign in (-1, 1):
-                self.member("cross_beam", -c, c, plate, plate + .26, sign * above - .13, sign * above + .13, storey=k)
-                self.member("cross_beam", sign * above - .13, sign * above + .13, plate, plate + .26, -c, c, storey=k)
+        # Two through girders on tie-beam blocks, crossed by two headers.
+        # Keep the wall plate clear above for the cambered rafter seats.
+        axis = above or .62
+        end = c - .8*r
+        half = min(.12, (end-axis)*.75)
+        for sign in (-1, 1):
+            for side in (-1, 1):
+                x = side*(c-.65*r)
+                self.member("bracket_block", x-.65*r, x+.65*r, head-.04, plate-.42,
+                            sign*axis-half, sign*axis+half, storey=k, joint="hari seat")
+            self.member("cross_beam", -c, c, plate-.42, plate-.18,
+                        sign*axis-half, sign*axis+half, storey=k, joint="hari")
+            self.member("cross_beam", sign*axis-half, sign*axis+half, plate-.18, plate,
+                        -axis-half, axis+half, storey=k, joint="header")
+        if not above:
+            # The terminal frame surrounds, but never bears on, the mast.
+            crown = y1-.26
+            self.ring("collar", axis, crown-.14, crown, .22, storey=k)
+            for x in (-axis, axis):
+                for z in (-axis, axis):
+                    self.member("strut", x-half, x+half, plate, crown-.14,
+                                z-half, z+half, storey=k)
+        else:
             upper = [-above, -above / 3, above / 3, above]
             for x in upper:
                 for z in upper:
                     if abs(x) == above or abs(z) == above:
-                        self.member("strut", x - .8 * r, x + .8 * r, plate + .26, y1, z - .8 * r, z + .8 * r, storey=k)
+                        self.member("strut", x - .8 * r, x + .8 * r, plate if abs(x) == above else plate-.18, y1, z - .8 * r, z + .8 * r, storey=k)
         if k:
             deck = c + .75
             for sign in (-1, 1):
@@ -203,6 +207,66 @@ class Pagoda(Composer):
                 for z in (-deck + .06, 0, deck - .06):
                     if abs(x) > 1 or abs(z) > 1:
                         self.member("railing", x - .04, x + .04, y0 + .2, y0 + .82, z - .04, z + .04, storey=k)
+
+    def kumimono(self, k, marks, head, plate, reach):
+        """Three outward steps. Each makito sits on the previous hijiki's nose."""
+        c, r = marks[-1], self.post_r
+        step = reach / 3
+        lift = (plate - .16 - head) / 3
+        for x in marks:
+            if x != c:  # adjacent faces share the daito and inner seat
+                self.member("bracket_block", x-r, x+r, head, head+.48*lift, -c-r, -c+r,
+                            storey=k, joint="daito")
+                self.member("bracket_block", x-.58*r, x+.58*r, head+lift, plate-.16,
+                            -c-.58*r, -c+.58*r, storey=k, joint="plate seat")
+            for tier in range(3):
+                y, z = head + tier*lift, -c - tier*step
+                if tier:
+                    self.member("bracket_block", x-.75*r, x+.75*r, y, y+.48*lift,
+                                z-.68*r, z+.68*r, storey=k, joint="makito", tier=tier)
+                # Split the corner's first arm into two tails at a common hub.
+                back = z+.65*r
+                if not tier and abs(x) == c:
+                    back = z-.58*r if x == c else z+.58*r
+                self.member("bracket_arm", x-.58*r, x+.58*r, y+.48*lift, y+lift,
+                            z-step-.75*r, back, storey=k, joint="hijiki", tier=tier)
+
+    def eaves(self, k, c, hang, inner, plate, top, reach):
+        """Set out tiles, flying rafters and the cambered kayaoi on common rays."""
+        edge, seat = c + hang, c + reach
+        bearing = (edge-seat)/(edge-inner)
+        wall = (edge-c)/(edge-inner)
+        # Solve for the lip instead of letting a fixed roof intersect the brackets.
+        lip = top - (top-plate-.26)/(1-bearing**self.curve)
+
+        def surface(u, s):
+            return self.roof_y(u, s, lip, top-lip, hang)
+
+        pitch = {"concept": .95, "standard": .55}.get(self.detail, .38)
+        n = 2 * math.ceil(edge / pitch)
+        rays = [j/n for j in range(-n+1, n, 2)]
+        # Mitred purlin ends meet on the hips; top arris follows the rafter feet.
+        stations = [-1, *rays, 1]
+        for a, b in zip(stations, stations[1:]):
+            pts = [(s*d, y, -d) for s in (a, b) for d in (seat-.1, seat+.1)
+                   for y in (plate-.16, surface(bearing, s)-.26)]
+            self.mesh("eave_purlin", hull(pts), storey=k)
+            pts = [(s*d, y, -d) for s in (a, b) for d in (c-.09, c+.09)
+                   for y in (plate, surface(wall, s)-.26)]
+            self.mesh("wall_seat", hull(pts), storey=k)
+        knots = sorted({0, bearing, wall, *(i/5 for i in range(1, 5) if i/5 < wall)})
+        for s in rays:
+            for a, b in zip(knots, knots[1:]):
+                if b-a < 1e-6:
+                    continue
+                pts = []
+                for u in (a, b):
+                    d = edge + (inner-edge)*u
+                    pts.extend((s*d+dx, surface(u, s)-dy, -d)
+                               for dx in (-.055, .055) for dy in (.14, .26))
+                self.mesh("rafter", hull(pts), storey=k,
+                          construction="hien-daruki" if a < bearing else "ji-daruki")
+        self.roof_side(k, edge, inner, lip, top-lip, hang)
 
     def roof_y(self, u, s, eave_y, rise, hang):
         """Concave slope from eave (u=0) to body (u=1); corners (|s|=1) lift."""
@@ -259,7 +323,7 @@ def random_controls(product, rng):
 
 
 def rule_checks(document, form):
-    placements = document.placements
+    placements = [p for p in document.placements if not p.id.startswith(("gate.", "hall."))]
     tiers, frames = {}, {}
     for p in placements:
         if p.role == "eave_roof":
@@ -281,6 +345,12 @@ def rule_checks(document, form):
     if pillar and roofs:
         whole = whole and pillar[-1].position[1] + pillar[-1].dimensions[1] / 2 > extent(roofs)[1][1] \
             and all(abs(p.position[0]) < 1e-6 and abs(p.position[2]) < 1e-6 for p in pillar)
+    stones = [p for p in placements if p.role == "foundation_stone"]
+    whole = whole and len(stones) == 1 and abs(extent(stones)[1][1] - extent(pillar)[0][1]) < .001 \
+        and all(abs(stones[0].position[i]) < .001 for i in (0, 2))
+    free = all(max(abs(p.position[i])-p.dimensions[i]/2 for i in (0, 2)) > .35
+               for p in placements if p.role in {"cross_beam", "strut", "collar", "inner_post", "head_plate"})
+    checks.append(("free_mast", free, "Framing clears the mast.", "Framing intrudes on the mast.", []))
     checks.append(("continuous_central_pillar", whole, "The central pillar runs unbroken from its stone to the finial.",
                    "The central pillar is broken, off axis, or stops below the top roof.", [p.id for p in pillar] if not whole else []))
     posts = {}
@@ -288,4 +358,65 @@ def rule_checks(document, form):
         posts[k] = len(members)
     checks.append(("three_bay_frames", bool(posts) and set(posts.values()) == {12}, "Every storey is a ring of twelve posts.",
                    "A storey has lost a post.", []))
+    seated = bool(frames) and all(bracket_bearings([p for p in placements if p.parameters.get("storey") == k])
+                                  for k in frames)
+    checks.append(("bracket_bearings", seated, "Three steps carry each outer purlin.",
+                   "A post-to-purlin bracket chain is incomplete or unseated.", []))
+    for k in frames:
+        parts = [p for p in placements if p.parameters.get("storey") == k]
+        plates = [p for p in parts if p.role == "head_plate"]
+        seats = [p for p in parts if p.role == "wall_seat"]
+        beams = [p for p in parts if p.role == "cross_beam"]
+        blocks = [p for p in parts if p.parameters.get("joint") == "hari seat"]
+        ties = [p for p in parts if p.role == "tie_beam"]
+        girders = [p for p in beams if p.parameters.get("joint") == "hari"]
+        headers = [p for p in beams if p.parameters.get("joint") == "header"]
+        supports = [p for p in parts if p.role == "strut"]
+        count = sum(p.role == "eave_purlin" for p in parts)
+        if not (len(plates) == len(beams) == 4 and len(seats) == count > 0
+                and len(blocks) == 4 and len(girders) == len(headers) == 2
+                and all(any(rests(b, t) for t in ties) for b in blocks)
+                and all(sum(rests(g, b) for b in blocks) == 2 for g in girders)
+                and all(rests(h, g) for h in headers for g in girders)
+                and len(supports) == (4 if k == max(frames) else 12)
+                and all(any(rests(s, p) for p in plates) for s in seats)
+                and all(any(rests(s, b) for b in beams) for s in supports)):
+            checks.append(("roof_frame", False, "", "Broken wall seats or transverse frame.", []))
+            break
+    else:
+        checks.append(("roof_frame", True, "Wall seats and struts bear on timber.", "", []))
+    if document.request.parameters.get("precinct"):
+        axis = -min(document.request.width or 15, document.request.depth or 15)/2 - 8
+        issues = list(precinct.defects(document.placements, axis, setting=document.request.parameters.get("screens", "open")))
+        issues.extend(precinct.gate_defects(document.placements, axis))
+        if not precinct.bell_supported(document.placements):
+            issues.append("bell suspension or frame")
+        checks.append(("precinct", not issues, "Hall supported; screens seated.", ", ".join(issues), []))
     return checks
+
+
+def rests(upper, lower):
+    return (abs(upper.position[1] - lower.position[1]
+                - (upper.dimensions[1] + lower.dimensions[1])/2) < .0001
+            and all(abs(upper.position[i] - lower.position[i]) <
+                    (upper.dimensions[i] + lower.dimensions[i])/2 - .01 for i in (0, 2)))
+
+def bracket_bearings(members):
+    """Follow vertical bearing faces from posts to the outer purlin, per storey."""
+    def select(role, joint=None, tier=None):
+        return [p for p in members if p.role == role
+                and (joint is None or p.parameters.get('joint') == joint)
+                and (tier is None or p.parameters.get('tier') == tier)]
+
+    posts = select('post')
+    supports = select('bracket_block', 'daito')
+    if len(supports) != 12 or not all(any(rests(b, p) for b in supports) for p in posts):
+        return False
+    for tier in range(3):
+        arms = select('bracket_arm', 'hijiki', tier)
+        if len(arms) != 16 or not all(any(rests(a, b) for b in supports) for a in arms):
+            return False
+        supports = select('bracket_block', 'makito', tier+1) if tier < 2 else select('eave_purlin')
+        if not all(any(rests(b, a) for b in supports) for a in arms):
+            return False
+    return True

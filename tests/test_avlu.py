@@ -1,0 +1,211 @@
+from core.architecture import BuildRequest
+from core.architecture.ottoman import Mosque, avlu_clear, intact_sails, rule_checks, _lo, _hi
+
+
+def test_imperial_sails():
+    request = BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                           width=42, height=60, depth=72, bays=20)
+    m = Mosque(request)
+    document = m.compose()
+    shell = [p for p in document.placements if p.role == 'sail']
+    assert len(shell) == 17*81 and intact_sails(shell)
+    for k in range(40, len(shell), 81):
+        assert not intact_sails(shell[:k]+shell[k+1:])
+    boxes = [(_lo(p), _hi(p)) for p in document.placements]
+    assert len(boxes) >= 10000 and avlu_clear(m, boxes)
+    for x,z in [(0,m.z0),(0,m.zc),(-12,-20),(12,-20),(4.4,-17),(-4.4,-17)]:
+        assert not avlu_clear(m, [*boxes, [[x,.3,z],[x+.3,2,z+.3]]])
+    for name, ok, *_ in rule_checks(document, m.form):
+        assert ok, name
+
+
+def test_hammam():
+    from core.architecture.imperial_baths import clear, intact
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'hammam':True}))
+    ps = m.compose().placements
+    assert intact(ps)
+    for p in (next(p for p in ps if p.role=='flue' and p.parameters.get('keystone')),
+              next(p for p in ps if p.parameters.get('shell')==(14,3,16))):
+        assert not intact([q for q in ps if q is not p])
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert clear(-35, boxes)
+    for u,y,z in [(0,1,-7),(0,1,7),(3.5,1,14),(0,13,14),(-5,-1,0),(5,-1,20)]:
+        assert not clear(-35,[*boxes,[[u-35,y+2,z],[u-34.8,y+2.2,z+.2]]])
+
+
+def test_muezzin():
+    from core.architecture.muezzin import intact, clear
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'muezzin':True}))
+    doc = m.compose()
+    ps = doc.placements
+    for name, ok, *_ in rule_checks(doc, m.form):
+        assert ok, name
+    for tag in ('tread','guard','corbel','landing','newel','basin'):
+        p = next(p for p in ps if tag in p.parameters)
+        assert not intact([q for q in ps if q is not p])
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert clear(m,boxes) and avlu_clear(m,boxes)
+    for x,z in m.minaret_places()[:2]:
+        for u,y,v in [(3,1,0),(0,4,-1),(0,1.9,1),(2,25,0),(0,37,2.9)]:
+            if x>0: v = -v
+            a = x-u if x>0 else x+u
+            assert not clear(m,[*boxes,[[a-.25,y,z+v-.25],[a+.25,y+.4,z+v+.25]]])
+
+
+def test_stokehouse():
+    from core.architecture.imperial_baths import clear, service_clear, service_intact
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'kiln':True}))
+    doc = m.compose()
+    ps = doc.placements
+    assert service_intact(ps)
+    for key in ('steam.gate','steam.turn','steam.walk.4','stoke.roof.0.5',
+                'stoke.cross.-2.2.5','stoke.throat.5'):
+        assert not service_intact([p for p in ps if not (p.parameters.get('keystone')
+                                  and p.parameters.get('opening_id') == key)])
+    assert not service_intact([p for p in ps if p.parameters.get('steam_step') != (6,1)])
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert service_clear(boxes) and clear(-35,boxes) and avlu_clear(m,boxes)
+    for x,y,z in [(-20,1,-23.4),(-24,2,-23.4),(-35,3,-21.5),(-33,1,23.5),
+                  (-39,1,26),(-30,.5,21.5)]:
+        assert not service_clear([*boxes,[[x,y,z],[x+.2,y+.2,z+.2]]])
+
+
+def test_imaret():
+    from core.architecture.imaret import BAYS, faults, intact
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'imaret':True}))
+    doc = m.compose()
+    ps = doc.placements
+    assert intact(ps)
+    for key in ('soup.gate','queue.4','porch.soup.14','soup.37.1','aisle.1.42.2.6'):
+        assert not intact([p for p in ps if not (p.parameters.get('keystone')
+                           and p.parameters.get('opening_id') == key)])
+    for tag in ('hood','kettle','basin_key'):
+        p = next(p for p in ps if tag in p.parameters)
+        assert not intact([q for q in ps if p is not q])
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert list(faults(boxes)) == []
+    assert avlu_clear(m,boxes)
+    for x,y,z in [(20,1,-23.4),(24,1,0),(34.6,1,-18.4),(37,1,-3.4),
+                  *((x,12,z) for x,z in BAYS), *((x-1,.4,z) for x,z in BAYS)]:
+        assert next(faults([*boxes,[[x,y,z],[x+.2,y+.2,z+.2]]]),None)
+
+
+def test_pearl():
+    from core.architecture.halvet import X, Z, RACES, CELLS, faults, intact
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'pearl':True}))
+    ps = m.compose().placements
+    assert intact(ps)
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert list(faults(boxes)) == [] and avlu_clear(m,boxes)
+    for u,y,v in [(-23,1,0),(-18,2,0),(0,3,3),(5,3,0),(0,3,5),(0,.3,18),
+                  *((u,.4,0) for u in RACES), *((10*i,10,10*j) for i,j in CELLS),
+                  *((10*i,3,5*j) for i,j in CELLS if i*j)]:
+        x,z = X+u,Z+v
+        assert next(faults([*boxes,[[x,y,z],[x+.12,y+.2,z+.12]]]),None)
+    for tag in ('pearl_step','pearl','navel','tap'):
+        p = next(p for p in ps if tag in p.parameters)
+        assert not intact([q for q in ps if p is not q])
+    for key in ['pearl.gate','stoking','pearl.z.-15.0','pearl.x.5.1',
+                *(f'race.{u}.14' for u in RACES),*(f'feed.{n}' for n in range(28))]:
+        p = next(p for p in ps if p.parameters.get('keystone') and p.parameters['opening_id']==key)
+        assert not intact([q for q in ps if p is not q])
+
+
+def test_karavan():
+    from core.architecture.karavan import faults, intact, Z, BAYS, SIDES
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'karavan':True}))
+    ps = m.compose().placements
+    assert intact(ps)
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert list(faults(boxes)) == [] and avlu_clear(m,boxes)
+    for x,y,v in [(20,1,0),(34,3,0),(73.6,3,0),(92,7,0),
+                  *((55,4,s*7.3) for s in SIDES), *((61.3,6,s*11) for s in SIDES),
+                  *((x,y,s*16) for x in BAYS for s in SIDES for y in (1,6))]:
+        z = Z+v
+        assert next(faults([*boxes,[[x,y,z],[x+.14,y+.2,z+.14]]]),None)
+    for tag in ('toll_sail','han_step','crown_plug','divan','channel'):
+        p = next(p for p in ps if tag in p.parameters)
+        assert not intact([q for q in ps if p is not q])
+    for key in ['han.gate','toll.1','toll.-1',*(f'han.feed.{i}.{s}' for i in range(6) for s in SIDES),
+                *(f'han.{s}.{f}.{x}.ring.2' for s in SIDES for f in (0,1) for x in BAYS)]:
+        p = next(p for p in ps if p.parameters.get('keystone') and p.parameters['opening_id']==key)
+        assert not intact([q for q in ps if p is not q])
+
+
+def test_kemer():
+    from core.architecture.kemer import faults, intact, Z, SIDES
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'kemer':True}))
+    ps = m.compose().placements
+    assert intact(ps)
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert list(faults(boxes)) == [] and avlu_clear(m,boxes)
+    for x,y,v in [(20,1,0),(92,8,0),*((38+12*i,-8,0) for i in range(10)),
+                  *((x,y,s*z) for s in SIDES for x,y,z in [(101,3,6),(68,4,3),(77,8,3),(83,9,1.5)])]:
+        y += 14
+        z = Z+v
+        assert next(faults([*boxes,[[x,y,z],[x+.1,y+.1,z+.1]]]),None)
+    for tag in ('rise','bed','curb','seal','mantle','merlon'):
+        p = next(p for p in ps if tag in p.parameters)
+        assert not intact([q for q in ps if p is not q])
+    for key in ['kemer.gate','slot.1','road.-1.1','lantern.3',
+                *(f'flood.{i}.0' for i in range(10)),*(f'water.1.{i}.0' for i in range(20))]:
+        p = next(p for p in ps if p.parameters.get('keystone') and p.parameters['opening_id']==key)
+        assert not intact([q for q in ps if p is not q])
+
+
+def test_kagit():
+    from core.architecture.kagit import faults, intact, Z, SIDES, BAYS
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'kagit':True}))
+    ps = m.compose().placements
+    assert intact(ps)
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert not list(faults(boxes)) and avlu_clear(m,boxes)
+    for x,y,v in [(20,1,0),(60,6.7,0),*((64+6*i,3,0) for i in range(8)),
+                  *((x,y,s*z) for s in SIDES for x,y,z in [(54,4,5.7),(54,6.7,3),
+                      (38,4,12.25),(44,7,13),(60,7,18),(50,2,19),(50,1,8)])]:
+        z = Z+v
+        assert next(faults([*boxes,[[x,y,z],[x+.1,y+.1,z+.1]]]),None)
+    for tag in ('leat','lip','branch','dry_step','sheet','beater','collar','paper_key',
+                'paper_sail','vat','rim','paper_dome'):
+        p = next(p for p in ps if tag in p.parameters)
+        assert not intact([q for q in ps if q is not p])
+    for key in ['paper.gate','paper.inlet','paper.light.0','fork.1','transfer.-1',
+                *(f'leat.{i}.{s}' for i in range(8) for s in SIDES),
+                *(f'dryer.{s}.{x}.9' for s in SIDES for x in BAYS)]:
+        p = next(p for p in ps if p.parameters.get('keystone') and p.parameters['opening_id']==key)
+        assert not intact([q for q in ps if q is not p])
+
+
+def test_cark():
+    from core.architecture.cark import faults, intact, Z, SIDES
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'cark':True}))
+    ps = m.compose().placements
+    boxes = [(_lo(p),_hi(p)) for p in ps]
+    assert intact(ps) and not list(faults(boxes)) and avlu_clear(m,boxes)
+    for x,y,v in [(158,20,0),*((x+12*i,y+dy*i,0) for i in range(3)
+                              for x,y,dy in [(152,1,0),(113,2,0),(115,7,4.4)]),
+                  *((x,y,s*z) for s in SIDES for x,y,z in [(92,1,4),(100,4,4),(108,7,2),
+                     (114,10,4),(126,14,4),(138,18,4),(159,21,2)])]:
+        z = Z+v
+        assert list(faults([[[x,y,z],[x+.1,y+.1,z+.1]]]))
+    extension = [p for p in ps if p.position[0]>90]
+    assert len(extension)>10000 and intact(extension)
+    keys = [p for p in extension if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('cark.')]
+    assert len(keys)==198
+    for p in keys:
+        assert not intact([q for q in extension if p is not q])
+    for tag in ('bearing','race','bank','guard','tooth','pour','climb','shaft','rest'):
+        p = next(p for p in extension if tag in p.parameters)
+        assert not intact([q for q in extension if p is not q])
+    for part in ('tyre','bucket','spoke'):
+        p = next(p for p in extension if p.parameters.get('rotor',(None,None))[1]==part)
+        assert not intact([q for q in extension if p is not q])

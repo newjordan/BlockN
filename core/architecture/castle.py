@@ -22,10 +22,14 @@ from .schema import ArchitectInfo
 ARCHITECT = ArchitectInfo("castle", "1.2.0", "Castle Architect")
 STYLE = "norman"
 KINDS = {
+    "drum_balk": "beam", "drum_step": "circulation", "drum_bed": "pier", "drum_flag": "slab", "drum_lintel": "beam",
+    "gate_chain": "ornament",
+    "bridge_pin": "beam", "bridge_socket": "pier", "bridge_leaf": "beam", "bridge_bed": "foundation",
     "chamber_board": "slab", "chamber_joist": "beam", "chamber_ledger": "beam",
     "chamber_shaft": "column", "chamber_hood": "entablature", "chamber_wedge": "arch",
     "casement": "beam", "light": "window", "light_sill": "entablature",
     "portal_shaft": "column", "portal_dress": "pier", "archivolt": "arch", "portal_carving": "ornament",
+    "gallery_pier": "pier", "gallery_girder": "beam", "gallery_board": "slab", "gallery_rail": "beam",
     "core_fill": "core",
     "plinth": "foundation", "motte": "foundation",
     "keep_wall": "wall", "inner_wall": "wall", "cross_wall": "wall", "corner_turret": "wall",
@@ -34,11 +38,12 @@ KINDS = {
     "corbel": "entablature", "wall_walk": "slab", "parapet": "wall", "merlon": "wall",
     "keep_roof": "roof", "turret_roof": "roof", "tower_roof": "roof", "roof_rafter": "beam",
     "turret_deck": "slab", "tower_deck": "slab",
-    "floor_joist": "beam", "floor_boards": "slab",
-    "forebuilding": "wall", "stair": "circulation", "bridge": "circulation",
+    "hood_post": "column", "hood_brace": "beam", "hood_tree": "beam", "hood_truss": "beam",
+    "newel_bearer": "beam", "floor_joist": "beam", "floor_boards": "slab",
+    "forebuilding": "wall", "stair": "circulation", "ward_step": "circulation", "ward_fill": "wall", "bridge": "circulation",
     "shell_wall": "wall", "curtain_wall": "wall", "mural_tower": "wall",
     "gate_tower": "wall", "gate_passage": "wall",
-    "portcullis": "ornament", "mast": "ornament", "banner": "ornament",
+    "gate_guide": "pier", "watch_lintel": "beam", "gate_header": "beam", "portcullis": "ornament", "mast": "ornament", "banner": "ornament",
 }
 FORMS = {form.name: form for form in (
     Form("norman-keep", "Great tower on a battered plinth with forebuilding, pilasters and corner turrets",
@@ -61,6 +66,8 @@ FORMS = {form.name: form for form in (
 )}
 STONE_DARK = (150, 142, 128, 255)
 PALETTE = {
+    "gate_chain": (51, 48, 45, 255),
+    "bridge_pin": (55, 51, 48, 255), "bridge_leaf": (103, 65, 38, 255), "bridge_socket": STONE_DARK,
     "chamber_shaft": (176, 133, 95, 255), "chamber_hood": (236, 219, 184, 255),
     "chamber_wedge": (181, 145, 104, 255), "chamber_board": (156, 115, 77, 255),
     "chamber_joist": (119, 81, 48, 255), "chamber_ledger": (119, 81, 48, 255),
@@ -76,6 +83,9 @@ PALETTE = {
 # oak floors, stairs and drawbridges, lead on the boarded keep roofs, slated
 # tower cones, and a shingled cedar cap on the clasping turrets.
 SUBSTANCES = {
+    "drum_balk": "oak",
+    "gate_chain": "wrought-iron",
+    "bridge_pin": "wrought-iron", "bridge_leaf": "oak",
     "chamber_shaft": "sandstone", "chamber_wedge": "sandstone",
     "chamber_board": "oak", "chamber_joist": "oak", "chamber_ledger": "oak",
     "casement": "oak", "light": "window-glass", "light_sill": "limestone",
@@ -91,11 +101,13 @@ SUBSTANCES = {
     "corbel": "limestone", "wall_walk": "limestone", "parapet": "limestone", "merlon": "limestone",
     "keep_roof": "lead-sheet", "turret_roof": "cedar", "tower_roof": "slate", "roof_rafter": "oak",
     "turret_deck": "limestone", "tower_deck": "limestone",
-    "floor_joist": "oak", "floor_boards": "oak",
-    "forebuilding": "limestone", "stair": "limestone", "bridge": "oak",
+    "hood_post": "oak", "hood_brace": "oak", "hood_tree": "oak", "hood_truss": "oak",
+    "newel_bearer": "oak", "floor_joist": "oak", "floor_boards": "oak",
+    "gallery_pier": "limestone", "gallery_girder": "oak", "gallery_board": "oak", "gallery_rail": "oak",
+    "forebuilding": "limestone", "stair": "limestone", "ward_step": "limestone", "ward_fill": "limestone", "bridge": "oak",
     "shell_wall": "limestone", "curtain_wall": "limestone", "mural_tower": "limestone",
     "gate_tower": "limestone", "gate_passage": "limestone",
-    "portcullis": "oak", "mast": "oak", "banner": "painted-linen",
+    "gate_guide": "limestone", "watch_lintel": "oak", "gate_header": "oak", "portcullis": "oak", "mast": "oak", "banner": "painted-linen",
 }
 DEFAULT_SUBSTANCE = "limestone"
 FRONT = -math.pi / 2          # the angle that faces -Z
@@ -205,7 +217,8 @@ class Castle(Composer):
         gate_w, gate_d = 6.4, 6.5
         gate_front = -b - (1.0 if drums else 1.8)
         gate_top = wall_h + (3.4 if drums else 4.6)
-        self.gate_tower(0, gate_front, gate_w, gate_d, 0, gate_top, 1.25, grade=coarse)
+        self.gate_tower(0, gate_front, gate_w, gate_d, 0, gate_top, 1.25, grade=coarse,
+                        patrol=None if drums or self.player else wall_h, projected=not drums and not self.player)
         towers = [(sx * (a if drums else a - size / 2 + out), sz * (b if drums else b - size / 2 + out))
                   for sx in (-1, 1) for sz in (-1, 1)]
         mids = [-b + (k + 1) * 2 * b / (bays + 1) for k in range(bays)]
@@ -215,19 +228,35 @@ class Castle(Composer):
         for index, (x, z) in enumerate(towers):
             gate_drum = drums and index >= len(towers) - 2
             if drums:
-                self.drum_tower(x, z, size, tower_h + (1.6 if gate_drum else 0), coarse, banner=not gate_drum)
+                self.drum_tower(x, z, size, tower_h + (1.6 if gate_drum else 0), coarse, banner=not gate_drum,
+                                patrol=wall_h if 4 <= index and not gate_drum else None)
             else:
-                self.square_tower(x, z, size, tower_h, coarse)
+                self.square_tower(x, z, size, tower_h, coarse,
+                                  turn=wall_h if index in (1, 3) else None)
         # Curtain runs stop at the towers that interrupt them.
-        half_mid = size * .8 if drums else size / 2
+        half_mid = size if drums else size / 2
         for sign in (-1, 1):
             stops = [-b + cut] + [v for z in mids for v in (z - half_mid, z + half_mid)] + [b - cut]
-            for z0, z1 in zip(stops[::2], stops[1::2]):
-                self.curtain("z", z0, z1, sign * a, sign, wall_h, thick, coarse)
+            runs = list(zip(stops[::2], stops[1::2]))
+            # Keep abutments outside the battered feet, including square corners.
+            reach = (size * 1.12 if drums else half_mid + .45) + .1
+            offset = reach - half_mid
+            links = [False] + [min(r - l for l, r in runs[i:i+2]) > 2 * (offset + 1.5) + 1
+                               for i in range(len(mids))] + [False]
+            for i, z in enumerate(mids):
+                if links[i+1]:
+                    depth = max(thick + .4, size + .1 if drums else cut + .1)
+                    castleworks.gallery(self, sign, a, thick, depth, z, reach, wall_h, coarse)
+            for i, (z0, z1) in enumerate(runs):
+                mouths = []
+                if links[i]:
+                    mouths.append((z0 + offset, z0 + offset + 1.5))
+                if links[i+1]:
+                    mouths.append((z1 - offset - 1.5, z1 - offset))
+                self.curtain("z", z0, z1, sign * a, sign, wall_h, thick, coarse, mouths)
             gate_edge = gate_w / 2 + (size * 1.5 if drums else 0)
             lo, hi = sorted((sign * gate_edge, sign * (a - cut)))
             self.curtain("x", lo, hi, -b, -1, wall_h, thick, coarse)
-        self.curtain("x", -a + cut, a - cut, b, 1, wall_h, thick, coarse)
         keep = clamp(.36 * min(2 * a, 2 * b) * self.vary("keep", .1), 12.0, 20.0)
         if self.player is not None:
             # A keep for a bigger body is a bigger keep: its newel stairs need
@@ -241,7 +270,10 @@ class Castle(Composer):
         start = self.grade
         self.grade = coarse
         aside = (self.vary("keep_place", 1) - 1) * (a - thick - 3.0 - keep / 2)     # keeps rarely sit on the axis
-        rules = self.square_keep(aside * .6, centre + fore / 2, keep, keep * 1.1, self.h, 4, 2, fore, capped=drums)
+        postern = []
+        rules = self.square_keep(aside * .6, centre + fore / 2, keep, keep * 1.1, self.h, 4, 2, fore, capped=drums,
+                                 link=(wall_h, b - thick, postern))
+        self.curtain("x", -a + cut, a - cut, b, 1, wall_h, thick, coarse, overhead=postern)
         self.grade = start
         return self.document({"typology": "keep and bailey", "curtain_height": wall_h,
                               "curtain_thickness": thick, "mural_towers": len(towers),
@@ -249,7 +281,7 @@ class Castle(Composer):
                               "construction": "ashlar facings over a rubble core"})
 
     # ------------------------------------------------------------- keeps
-    def square_keep(self, cx, cz, bx, bz, top, levels, bays, fore, capped=False):
+    def square_keep(self, cx, cz, bx, bz, top, levels, bays, fore, capped=False, link=None):
         start, t, q, corbel = len(self.placements), self.T, .35, .25
         p = clamp(.045 * min(bx, bz), .5, 1.1)
         hx, hz = bx / 2 - p, bz / 2 - p                     # turret faces
@@ -275,6 +307,20 @@ class Castle(Composer):
         self.shell("plinth", -hx - p, hx + p, -hz - p, hz + p, 0, yp, t,
                    warp=taper(0, 0, 0, yp, hx / (hx + p), hz / (hz + p)))
 
+        # Use the falling end of the rear rampart stair: the bridge passes
+        # overhead, leaving its upper landing and the gate axis untouched.
+        reflected = self.pick("handed", (False, True))
+        post = -(hx - s) / 2
+        if link:
+            walk, edge, mouths = link
+            x = cx + post
+            lift = floors[2] - walk
+            if (self.player is None and .14 <= lift <= 1.5 and post <= -1.65
+                    and -3.5 <= x <= -1.65 and walk >= 7.5 and walk <= 9.0):
+                mouths.append((x - .9, x + .9))
+                castleworks.hall_bridge(self, -post if reflected else post, hz - q,
+                                        edge - cz, walk, floors[2])
+
         def lights(length, face):
             voids = Voids(yp)
             for bay in range(bays):
@@ -282,6 +328,10 @@ class Castle(Composer):
                 for level in range(levels):
                     base, storey = floors[level], floors[level + 1] - floors[level]
                     oid = f"{face}.{level}.{bay}"
+                    if (link and mouths and face == "back" and level == 2
+                            and bay == int(reflected)):
+                        voids.arch(centre, .78, base, base + 2.12, .26, "hall.postern", "door_arch")
+                        continue
                     if face == "front" and abs(centre - (hx - fw / 2)) < fw / 2 + .7 and base < yf:
                         continue                         # behind the forebuilding
                     if level == 0:
@@ -314,6 +364,12 @@ class Castle(Composer):
             for y0, y1, back in ((0, eave - .4, inner), (eave - .4, yw - .3, inner + sign * t)):
                 lo, hi = sorted((outer - sign * t, back))
                 box = (-length / 2, length / 2, y0, y1, lo, hi) if axis == "x" else (lo, hi, y0, y1, -length / 2, length / 2)
+                if link and mouths and face == "back" and y0 == 0:
+                    # End a course exactly at the threshold so the embrasure
+                    # doesn't lose its floor to a straddling rubble block.
+                    self.core(*box[:2], y0, floors[2] - .24, lo, hi, voids=voids.slots(0, axis), face=face)
+                    self.core(*box[:2], floors[2] - .24, floors[2], lo, hi, face=face)
+                    box = (*box[:2], floors[2], y1, lo, hi)
                 self.core(*box, voids=voids.slots(0, axis), face=face)
             for bay in range(1, bays):
                 width = clamp(.12 * length, 1.2, 2.0)
@@ -397,11 +453,27 @@ class Castle(Composer):
                 well = wells.get((level, sign), 0.0)
                 z_lo, z_hi, x_well = -well / 2, well / 2, ix - well
                 x0, x1 = sorted((sign * .45, sign * (ix + .3)))
+                # The outgoing stair stands opposite the incoming well. Carry
+                # its masonry directly on flush balks, not on thin boarding.
+                seat = wells.get((level + 1, sign), 0.0)
+                if seat:
+                    radius = seat / 2 - .05 - self.passage(1.0)
+                    half = radius + .06
+                    pieces = 2 * math.ceil(half / .42)
+                    for j in range(pieces):
+                        a = -half + j * 2 * half / pieces
+                        b = a + 2 * half / pieces
+                        self.member("newel_bearer", x0, x1, y - .46, y, a, b,
+                                    level=level, construction="oak transfer beam")
                 for k in range(count):
                     z = -iz + (k + .5) * 2 * iz / count
-                    if well and z + .11 > z_lo and z - .11 < z_hi:
+                    if seat and abs(z) < half + .11:
+                        continue
+                    if well and abs(z) + .11 <= z_hi:
                         # Cut short at the well, onto a trimmer.
-                        x0, x1 = sorted((sign * .45, sign * x_well))
+                        x0, x1 = sorted((sign * .45, sign * (x_well - .22)))
+                    elif well and abs(z) < well / 2 + .33:
+                        continue  # full-span trimmers take this joist line
                     self.member("floor_joist", x0, x1, y - .34, y - .06, z - .11, z + .11, level=level,
                                 construction="oak joist")
                     x0, x1 = sorted((sign * .45, sign * (ix + .3)))
@@ -423,8 +495,10 @@ class Castle(Composer):
                     self.slab("floor_boards", *sorted((sign * .45, sign * x_well)), z_lo, z_hi, y - .06, y, 1.5,
                               level=level, construction="oak boards")
                     continue
-                self.slab("floor_boards", *sorted((sign * .45, sign * ix)), -iz, iz, y - .06, y, 1.5, level=level,
-                          construction="oak boards")
+                strips = [(-iz, -half), (half, iz)] if seat else [(-iz, iz)]
+                for a, b in strips:
+                    self.slab("floor_boards", *sorted((sign * .45, sign * ix)), a, b, y - .06, y, 1.5,
+                              level=level, construction="oak boards")
         for valley, crest in ((0, ix / 2), (ix, ix / 2), (0, -ix / 2), (-ix, -ix / 2)):
             def slope(vertices, valley=valley):
                 out = vertices.copy()
@@ -450,7 +524,7 @@ class Castle(Composer):
         if fore:
             self.forebuilding(hx, hz, fw, fore, p, q, yp, yf, f1, stair_w, s)
         self.banner(-(hx - s / 2), hz - s / 2, yt + (1.1 * s if capped else 0))
-        if self.pick("handed", (False, True)):
+        if reflected:
             self.mirror(start)                          # the forebuilding may stand on either hand
         self.shift(start, cx, cz)
         return {"wall_thickness": round(thick, 3), "wall_walk_height": round(yw, 3),
@@ -561,12 +635,48 @@ class Castle(Composer):
                 if k == n - 1:
                     edge = (size / 2) / max(abs(math.cos(end)), abs(math.sin(end)))
                     reach = edge + .3
-                self.mesh("stair", sector_mesh(cx, cz, max(inner, .05), reach, a0, a1,
+                self.mesh("stair", sector_mesh(cx, cz, inner * math.cos(math.pi / 8), reach, a0, a1,
                                                max(y0, top - slab), top, segments=3),
                           level=level, construction="stone newel step")
-            self.frustum("stair", cx, cz, y0, y1, newel, newel, sides=8, construction="stone newel")
+            self.frustum("stair", cx, cz, y0, y1, inner, inner, sides=8, construction="stone newel")
+            if last:
+                self.stair_hood(cx, y1, size)
             wells[(level + 1, side)] = size
         return wells
+
+    def stair_hood(self, cx, deck, size):
+        """Shelter the open roof well without putting a jamb in the patrol route."""
+        span = size / 2 + .22
+        seat = deck + self.player.height + .85
+        crown = seat + .32
+        self.member("hood_post", cx-.18, cx+.18, deck, seat, -.18, .18)
+        self.member("hood_tree", cx-.16, cx+.16, seat, crown, -span, span)
+        for side in (-1, 1):
+            # Plumb foot against post; level head against the underside of the tree.
+            joint = ((.18, seat-.88), (.18, seat-1.14),
+                     (.70*span, seat), (.70*span-.28, seat))
+            self.mesh("hood_brace", hull([(cx+x, y, side*z) for z, y in joint for x in (-.1, .1)]))
+
+        # Paired sloping blades with a horizontal bearing cut over the tree.
+        bays = math.ceil(2*span/.74)
+        def raking(v):
+            out = v.copy()
+            out[:, 1] -= .36 * abs(v[:, 0]-cx)
+            return out
+
+        for side in (-1, 1):
+            a, b = sorted((cx, cx+side*span))
+            for j in range(bays+1):
+                z = (span-.09)*(2*j/bays-1)
+                # The underside changes slope at the seat, so use two solid
+                # pieces: a packing wedge and a continuous raking timber.
+                self.slab("hood_truss", a, b, z-.08, z+.08, crown+.12, crown+.32,
+                          module=span+.1, warp=raking)
+                self.mesh("hood_truss", hull([(cx+side*x, crown+y, w)
+                                               for x in (0, .16) for y in (0, .12-.36*x)
+                                               for w in (z-.08, z+.08)]))
+            self.slab("keep_roof", a, b, -span, span, crown+.32, crown+.42,
+                      warp=raking, construction="lead over stair hood")
 
     def drum_stair(self, inside, heights, whole=False, deck=None, walk=None):
         """A newel stair up a round keep, sized to the player, and a floor at
@@ -912,56 +1022,63 @@ class Castle(Composer):
                 self.crenellate("merlon", "z", z0 + tp, z1 - (tp if "b" in faces else 0), cross, y + height,
                                 tp, merlon, crenel, height, grade=grade)
 
-    def gate_tower(self, cx, front, width, depth, y0, top, half, grade=None, *, open_passage=False):
+    def gate_tower(self, cx, front, width, depth, y0, top, half, grade=None, *, open_passage=False, drawbridge=False, barbican=False, grille=None, patrol=None, projected=False):
         """Rectangular gate tower with a round-arched, barrel-vaulted passage along Z."""
         start, t, ring = len(self.placements), self.T, .32
         half, spring = self.door(half, y0, y0 + 2.3)
         x0, x1, back = -width / 2, width / 2, front + depth
+        crown = spring + half + ring
+        if grille is not None:
+            if open_passage or grille not in ('raised', 'lowered'):
+                raise ValueError('select raised or lowered on a slotted gate')
+            # Reserve a full leaf above the passage, below the first joist.
+            crown = castleworks.hoist_head(self, spring, half) + .19
+        if barbican:
+            castleworks.barbican(self, front, y0)
+        if drawbridge or barbican:
+            castleworks.drawbridge(self, front, width, depth, y0)
         for z, face in ((front + t / 2, "front"), (back - t / 2, "back")):
             voids = Voids(y0)
             voids.arch(0, half, y0, spring, ring, f"gate.{face}", "gate_arch")
             if face == "front":
-                castleworks.chamber(self, voids, front, width, depth, spring + half + ring, top)
+                castleworks.chamber(self, voids, front, width, depth, crown, top, patrol)
+                if projected:
+                    castleworks.gate_crown(self, voids, front, width, depth, top)
             self.run("gate_tower", "x", 0, z, width, y0, top, t, voids, grade, face=face)
             if face == "front":
-                castleworks.portal(self, front, y0, spring, half)
+                castleworks.portal(self, front, y0, spring, half, dogs=projected)
+        # Stop both the jambs and barrel short of the front arch. The grille
+        # travels in this transverse break, never through the vault stones.
+        start_z = front + t
+        if not open_passage:
+            start_z = castleworks.gate_slot(self, start_z, y0, spring, half, grille)
+        run = back - t - start_z
         for sign in (-1, 1):
+            side = None if patrol is None else castleworks.patrol_door(
+                self, cx, sign, front, width, depth, y0, patrol)
             self.run("gate_tower", "z", front + depth / 2, sign * (width / 2 - t / 2), depth - 2 * t,
-                     y0, top, t, None, grade, face="left" if sign < 0 else "right")
-            self.run("gate_passage", "z", front + depth / 2, sign * (half + t / 2), depth - 2 * t,
+                     y0, top, t, side, grade, face="left" if sign < 0 else "right")
+            self.run("gate_passage", "z", start_z + run / 2, sign * (half + t / 2), run,
                      y0, spring, t, None, grade)
-        bays = max(1, int(math.ceil((depth - 2 * t) / 1.2)))
-        length = (depth - 2 * t) / bays
+        bays = max(1, int(math.ceil(run / 1.2)))
+        length = run / bays
         for k in range(bays):
-            self.arch_head("gate_passage", "x", 0, front + t + (k + .5) * length, length, half, spring, ring,
+            self.arch_head("gate_passage", "x", 0, start_z + (k + .5) * length, length, half, spring, ring,
                            register="barrel vault")
         self.ashlar("tower_deck", (0, top - .15, front + depth / 2), (width - 2 * t, .3, depth - 2 * t), grade=grade)
-        self.battlement(x0, x1, front, back, top, .9, 1.3, .7, grade=grade)
-        if open_passage:  # An open civic passage, e.g. the Rainwright court.
-            self.shift(start, cx, 0)
-            return
-        # Portcullis hangs half raised in its slot behind the outer arch.
-        z, foot = front + t + .25, y0 + 1.3
-        if self.player is not None:
-            # For a player it is drawn up clear of their door height.
-            foot = min(max(foot, y0 + self.player.clearances().door_height), spring + half - .3)
-        for k in range(7):
-            x = -half + .1 + k * (2 * half - .2) / 6
-            self.member("portcullis", x - .04, x + .04, foot, spring + half, z - .04, z + .04,
-                        construction="oak shod with iron")
-        for k in range(4):
-            y = foot + .25 + k * .6
-            if self.player is not None and y + .04 > spring + half - .05:
-                break
-            self.member("portcullis", -half, half, y - .04, y + .04, z - .04, z + .04,
-                        construction="oak shod with iron")
+        self.battlement(x0, x1, front - (1.14 if projected else 0), back, top, .9, 1.3, .7, grade=grade)
         self.shift(start, cx, 0)
 
-    def square_tower(self, cx, cz, side, top, grade):
+    def square_tower(self, cx, cz, side, top, grade, turn=None):
         start, t, h = len(self.placements), self.T, side / 2
         foot, lean = 1.6, .45
         self.shell("plinth", -h - lean, h + lean, -h - lean, h + lean, 0, foot, t, grade=grade,
                    warp=taper(0, 0, 0, foot, h / (h + lean), h / (h + lean)))
+        if turn is not None:
+            castleworks.watch_room(self, cx, cz, h, turn, top, grade)
+            self.battlement(-h, h, -h, h, top, .9, 1.1, .6, grade=grade)
+            self.shift(start, cx, cz)
+            return
         loops = {}
         for face in ("front", "back", "left", "right"):
             voids = Voids(foot)
@@ -973,12 +1090,15 @@ class Castle(Composer):
         self.battlement(-h, h, -h, h, top, .9, 1.1, .6, grade=grade)
         self.shift(start, cx, cz)
 
-    def drum_tower(self, cx, cz, radius, top, grade, banner=True):
+    def drum_tower(self, cx, cz, radius, top, grade, banner=True, patrol=None):
         """Battered drum, corbelled eave and a steep cone that oversails the shaft."""
         t, foot = self.T, .22 * top
         turn = self.rng.uniform(0, math.pi / 4)
         gaps = [(turn + k * TAU / 3, .13 / radius, 1.4 + k * (top - 3.4) / 4, 2.5 + k * (top - 3.4) / 4)
                 for k in range(5)]
+        if patrol is not None:
+            gaps = [g for g in gaps if g[3] < patrol - .3]
+            gaps.extend(castleworks.drum_crossing(self, cx, cz, radius, patrol))
         self.ring("plinth", cx, cz, radius * 1.12, t, 0, foot, top_radius=radius, grade=grade)
         self.ring("mural_tower", cx, cz, radius, t, foot, top, gaps, grade=grade)
         self.ring("corbel", cx, cz, radius * 1.14, radius * .14 + t, top, top + .35, grade=grade)
@@ -988,12 +1108,12 @@ class Castle(Composer):
         if banner and self.rng.random() < .55:
             self.banner(cx, cz, tip)
 
-    def curtain(self, axis, a0, a1, face, sign, top, thick, grade):
+    def curtain(self, axis, a0, a1, face, sign, top, thick, grade, mouths=(), overhead=(), *, salients=()):
         """One curtain run: battered outer facing, inner facing, wall-walk and parapet."""
         if a1 - a0 < .6:
             return
         t, along, length = self.T, (a0 + a1) / 2, a1 - a0
-        lean = batter(2 if axis == "x" else 0, sign, .6, 1.8)
+        lean = None if salients else batter(2 if axis == "x" else 0, sign, .6, 1.8)
         self.run("curtain_wall", axis, along, face - sign * t / 2, length, 0, top, t, None, grade, lean,
                  register="outer facing")
         self.run("curtain_wall", axis, along, face - sign * (thick - t / 2), length, 0, top, t, None, grade,
@@ -1004,10 +1124,25 @@ class Castle(Composer):
         dims = (length, .3, hi - lo) if axis == "x" else (hi - lo, .3, length)
         self.ashlar("wall_walk", centre, dims, grade=grade)
         cross = face - sign * self.PARAPET / 2
-        self.run("parapet", axis, along, cross, length, top, top + .9, self.PARAPET, None, grade)
-        self.crenellate("merlon", axis, a0, a1, cross, top + .9, self.PARAPET, grade=grade)
-        self.run("parapet", axis, along, face - sign * (thick - .2), length, top, top + .5, .4, None, grade,
-                 register="inner breastwork")
+        left = a0
+        for right, resume in [*salients, (a1, a1)]:
+            self.run("parapet", axis, (left + right) / 2, cross, right - left, top, top + .9,
+                     self.PARAPET, None, grade)
+            self.crenellate("merlon", axis, left, right, cross, top + .9, self.PARAPET, grade=grade)
+            left = resume
+        # Keep the forecourt and its gate approach free of stair masonry.
+        spans = [(a0, a1)]
+        reserved = list(mouths) + list(overhead)
+        if axis == 'z' or sign == 1:
+            spans = castleworks.ward_stair(self, axis, a0, a1, face - sign * thick, sign, top, mouths)
+        access = {"stair_access": self.placements[-1].parameters["flight"]} if len(spans) == 2 else {}
+        if access:
+            reserved.append((spans[0][1], spans[1][0]))
+        left = a0
+        for right, resume in sorted(reserved) + [(a1, a1)]:
+            self.run("parapet", axis, (left + right) / 2, face - sign * (thick - .2), right - left,
+                     top, top + .5, .4, None, grade, register="inner breastwork", **access)
+            left = resume
 
     def banner(self, x, z, y):
         self.member("mast", x - .06, x + .06, y, y + 2.8, z - .06, z + .06, construction="ash pole")

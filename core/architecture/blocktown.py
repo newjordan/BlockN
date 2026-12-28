@@ -1351,7 +1351,8 @@ def town(player: Any = "blocky", seed: int = 0, heights: Optional[np.ndarray] = 
     ``street_style`` names the tradition of the merchants' houses on the
     square and main street (one of the style sub-architects); by default the
     seed picks one of the traditions that suit ``climate`` ("temperate",
-    "cold", "warm" or "dry"; temperate when not given)."""
+    "cold", "warm" or "dry"). Omitting both options keeps the original
+    temperate seed rotation."""
     b = BlockBuild("town", player, seed)
     if heights is None:
         heights = sample_heights(terrain, size, seed)
@@ -1491,7 +1492,9 @@ def town(player: Any = "blocky", seed: int = 0, heights: Optional[np.ndarray] = 
     # The merchants' houses of the square and main street, from a style
     # sub-architect: one tradition for the town's front.
     if not street_style:
-        styles = blockstyles.for_climate(climate or "temperate")
+        # Keep existing default worlds reproducible as the style catalog grows.
+        styles = (blockstyles.for_climate(climate) if climate else
+                  ("hanseatic", "japanese-minka", "tudor"))
         street_style = styles[seed % len(styles)]
     purpose = blockstyles.purpose_of(street_style)
     for k in range(10):
@@ -1544,7 +1547,7 @@ def town(player: Any = "blocky", seed: int = 0, heights: Optional[np.ndarray] = 
                      "max_step": int(max((abs(a - b_) for a, b_ in zip(s["heights"], s["heights"][1:])), default=0))}
                     for s in t.streets],
         "terraces": len(climb.get("legs", [])), "switchbacks": len(climb.get("ramps", [])),
-        "mine": dug, "street_style": street_style, "climate": climate or "temperate", "town_wall": walled, "rejects": dict(t.rejects), "kinds": {k: len(v) for k, v in t.kinds.items()}, "stilted": t.stilts,
+        "mine": dug, "street_style": street_style, "climate": climate or home, "town_wall": walled, "rejects": dict(t.rejects), "kinds": {k: len(v) for k, v in t.kinds.items()}, "stilted": t.stilts,
         "set_into_rock": t.embedded, "on_crags": t.crags, "back_doors": t.back_doors, "cliff_fronts": t.cliff_fronts,
         "houses": t.houses, "heights": t.G, "heights_in": t.H0, "use": t.use, "entrance": getattr(b, "town_entrance", None),
         "counts": {"houses": n_houses, "streets": len(t.streets), "street_stairs": stairs, "fields": n_fields,

@@ -1,7 +1,8 @@
 """Style sub-architects: a building tradition and a purpose, built by the
 primary house architect inside the rules of ``lore``.
 
-A sub-architect never invents structure. It takes its tradition's system,
+A sub-architect follows its tradition's construction rules. The town-house
+wrappers take their system,
 roof covering, palette and window ratio from ``lore.TRADITIONS``, its plan
 from ``lore.PURPOSES``, asks ``blockcraft.house`` for the body (rooms,
 stairs, furniture, every floor walked), and then dresses the street front in
@@ -994,12 +995,230 @@ def english_shop(player: Any = "blocky", seed: int = 0, name: str = "english-sho
     return b
 
 
+# --------------------------------------------------------- Island cottages
+
+def aegean_cottage(player: Any = "blocky", seed: int = 0, name: str = "aegean-cottage") -> BlockBuild:
+    """Whitewashed island house with a parapeted roof reached by an outside stair."""
+    b = BlockBuild(name, player, seed)
+    x, z = b.rng.choice((6, 7, 8)), b.rng.choice((7, 8))
+    h = b.sizes.storey
+    wall, roof = state("white_concrete"), state("smooth_quartz")
+    trim = state(b.rng.choice(("light_blue_concrete", "blue_concrete")))
+    b.fill(0, 0, 0, x, 0, z, state("polished_diorite"))
+    b.fill(0, h, 0, x, h, z, roof)
+    for a in range(x + 1):
+        for c in range(z + 1):
+            if a in (0, x) or c in (0, z):
+                b.fill(a, 1, c, a, h - 1, c, wall)
+                b.set(a, h + 1, c, roof)
+    for a, c, dx, dz in ((2, 0, 0, -1), (x-2, z, 0, 1), (0, 3, -1, 0), (x, 3, 1, 0)):
+        for y in (2, 3):
+            b.set(a, y, c, state("glass_pane"))
+        b.set(a + dx, 1, c + dz, trim)
+        b.set(a + dx, 0, c + dz, state("polished_diorite"))
+        b.set(a + dx, 2, c + dz, state("glass_pane"))
+        b.set(a + dx, 3, c + dz, state("glass_pane"))
+    # Projecting masonry piers divide the longer blank stretches.
+    for a, c in ((x + 1, z - 2), (2, z + 1)):
+        b.set(a, 0, c, state("polished_diorite"))
+        b.fill(a, 1, c, a, h - 1, c, wall)
+    # Solid masonry stair against the west wall; the top tread meets the roof.
+    for i in range(h):
+        b.fill(-1, 0, i + 1, -1, i, i + 1, wall)
+        b.set(-1, i + 1, i + 1, state("polished_diorite_stairs", facing="south"))
+    b.set(0, h + 1, h, None)
+    b.set(0, h + 1, h-1, None)
+    port = b.door(x-2, 1, 0, "south", wood="warped", name=name + "-street")
+    port["id"] = port["id"].replace("port.", "port.street.")
+    b.tradition, b.purpose, b.kind = "aegean", "cottage", "house"
+    b.notes.append(f"{name}: whitewashed masonry and a walkable roof terrace")
+    return b
+
+
+def japanese_minka(player: Any = "blocky", seed: int = 0, name: str = "japanese-minka") -> BlockBuild:
+    """Raised timber dwelling with lattice bays, a veranda and deep tiled eaves."""
+    b = BlockBuild(name, player, seed)
+    x, z = b.rng.choice((6, 8)), b.rng.choice((7, 8, 9))
+    h = b.sizes.storey
+    post = state("dark_oak_log", axis="y")
+    floor = state("spruce_planks")
+    for a in (0, x//2, x):
+        for c in (0, z//2, z):
+            b.set(a, 0, c, state("stone_bricks"))
+            b.fill(a, 1, c, a, h, c, post)
+    b.fill(0, 1, -1, x, 1, z, floor)
+    for a in range(x + 1):
+        for c in range(z + 1):
+            if a not in (0, x) and c not in (0, z):
+                continue
+            axis = "x" if c in (0, z) else "z"
+            b.set(a, h, c, state("dark_oak_log", axis=axis))
+            if b.get(a, 2, c) == post:
+                continue
+            for y in range(2, h):
+                if y == 2 and (a + c) % 2 == 0 and not (c == z and a == 2):
+                    b.set(a, y, c, state("white_concrete"))
+                else:
+                    b.set(a, y, c, state("glass_pane"))
+    # Project the joist ends beneath the side eaves and the gable corners.
+    for c in (-1, z//2, z + 1):
+        for a in (-1, x + 1):
+            b.set(a, h - 1, c, state("dark_oak_log", axis="x"))
+            b.set(0 if a < 0 else x, h - 1, c, state("dark_oak_log", axis="z"))
+    # The roof is stepped over two-sided rafters and closed at the gables.
+    for a in range(-1, x + 2):
+        rise = min(a + 1, x + 1 - a)
+        y = h + rise
+        for c in range(-2, z + 3):
+            tile = (state("dark_prismarine_slab", type="top") if a == x//2 else
+                    state("dark_prismarine_stairs", facing="east" if a < x//2 else "west"))
+            b.set(a, y, c, tile)
+            if 0 <= a <= x and c in (0, z//2, z) and y > h + 1:
+                b.fill(a, h + 1, c, a, y - 1, c, floor)
+    door_x = x//2 - 1
+    b.set(door_x, 1, -2, state("stone_brick_stairs", facing="south"))
+    b.set(door_x, 0, -2, state("polished_diorite"))
+    port = b.door(door_x, 2, 0, "south", wood="dark_oak", name=name + "-street")
+    port["id"] = port["id"].replace("port.", "port.street.")
+    b.tradition, b.purpose, b.kind = "japanese-minka", "minka", "house"
+    b.notes.append(f"{name}: raised timber hall with a street veranda and indigo tile roof")
+    return b
+
+
+# ------------------------------------------------------ Canal and court houses
+
+def dutch_canal_house(player: Any = "blocky", seed: int = 0,
+                      name: str = "dutch-canal-house") -> BlockBuild:
+    """A narrow brick house with stacked sash bays and a hoist above the canal frontage."""
+    b = BlockBuild(name, player, seed)
+    x, z = b.rng.choice((6, 8)), b.rng.choice((9, 10, 11))
+    s = b.sizes.storey
+    top = 3 * s
+    brick, sill = state("bricks"), state("polished_andesite")
+    floor = state("spruce_planks")
+    b.fill(0, 0, 0, x, 0, z, state("stone_bricks"))
+    front_bays = (1, 2, 4, 5) if x == 6 else (1, 2, 4, 6, 7)
+    for level in range(3):
+        y = level * s
+        if level:
+            b.fill(0, y, 0, x, y, z, floor)
+        for a in range(x + 1):
+            for c in range(z + 1):
+                if a in (0, x) or c in (0, z):
+                    b.set(a, y, c, brick if level else state("stone_bricks"))
+                    b.fill(a, y + 1, c, a, y + s - 1, c, brick)
+        for a, c, da, dc in ([(a, c, 0, d) for a in front_bays
+                               for c, d in ((0, -1), (z, 1))] +
+                              [(a, c, d, 0) for c in range(1, z, 2)
+                               for a, d in ((0, -1), (x, 1))]):
+            b.set(a + da, y, c + dc, sill)
+            b.fill(a, y + 1, c, a, y + 3, c, state("glass_pane"))
+    # Opposite stair flights leave a clear landing between them.
+    for level, a, direction in ((0, 1, 1), (1, 3, -1)):
+        y = level * s
+        for i in range(s):
+            c = 1 + i if direction > 0 else s + 1 - i
+            b.set(a, y + 1 + i, c, state("spruce_stairs", facing="south" if direction > 0 else "north"))
+            if 0 < s - 1 - i <= b.sizes.headroom:
+                b.set(a, y + s, c, None)
+    for a in range(-1, x + 2):
+        rise = min(a + 1, x + 1 - a)
+        y = top + rise
+        for c in range(0, z + 2):
+            tile = (state("brick_slab", type="top") if a == x//2 else
+                    state("brick_stairs", facing="east" if a < x//2 else "west"))
+            b.set(a, y, c, tile)
+            if 0 <= a <= x and c in (0, z):
+                b.fill(a, top - 1, c, a, y - 1, c, brick)
+        if 0 <= a <= x:
+            # Neck gable: a narrow upper panel and a stone shoulder on either side.
+            crown = top + 1 + (x//2 + 2 if abs(a - x//2) <= 1 else rise)
+            b.fill(a, top, 0, a, crown - 1, 0, brick)
+            b.set(a, crown, 0, sill)
+    mid = x//2
+    b.set(mid, top + 2, 0, state("spruce_trapdoor", facing="north", open="true"))
+    b.fill(mid, top + 4, -2, mid, top + 4, -1, state("stripped_spruce_log", axis="z"))
+    b.set(mid, top + 3, -2, state("chain", axis="y"))
+    b.fill(mid, 1, z - 1, mid, top + x//2 + 3, z - 1, brick)
+    b.set(mid, top + x//2 + 4, z - 1, state("dripstone_block"))
+    port = b.door(mid, 1, 0, "south", wood="spruce", name=name + "-street")
+    port["id"] = port["id"].replace("port.", "port.street.")
+    b.tradition, b.purpose, b.kind = "dutch-golden-age", "merchant-house", "house"
+    b.notes.append(f"{name}: three-storey canal house with a neck gable and loading hoist")
+    return b
+
+
+def persian_court_house(player: Any = "blocky", seed: int = 0,
+                        name: str = "persian-court-house") -> BlockBuild:
+    """A sandstone compound organised around a sunken pool, axial iwan and wind tower."""
+    b = BlockBuild(name, player, seed)
+    n = b.rng.choice((12, 14))
+    m, lo, hi = n//2, 3, n - 3
+    h = b.sizes.storey + 1
+    wall, roof = state("sandstone"), state("smooth_sandstone")
+    stone = state("cut_sandstone")
+    plinth = state("polished_andesite")
+    tile = state(b.rng.choice(("cyan_glazed_terracotta", "blue_glazed_terracotta")), facing="north")
+    for x in range(n + 1):
+        for z in range(n + 1):
+            b.set(x, 0, z, plinth if x in (0, n) or z in (0, n) else stone)
+            if lo < x < hi and lo < z < hi:
+                continue
+            b.set(x, h, z, roof)
+            if x in (0, n) or z in (0, n) or (lo <= x <= hi and lo <= z <= hi):
+                b.fill(x, 1, z, x, h - 1, z, wall)
+    # Tie the flat covering across each room with beam lines.
+    for a in range(2, n, 3):
+        for c in range(1, lo):
+            for x, z in ((a, c), (a, n-c), (c, a), (n-c, a)):
+                b.set(x, h - 1, z, state("stripped_spruce_log", axis="z" if x == a else "x"))
+    for a in range(2, n, 3):
+        for x, z, dx, dz in ((a, 0, 0, -1), (a, n, 0, 1), (0, a, -1, 0), (n, a, 1, 0)):
+            b.set(x + dx, 0, z + dz, plinth)
+            b.set(x + dx, 1, z + dz, plinth)
+            b.fill(x, 2, z, x, 3, z, state("glass_pane"))
+            b.set(x + dx, 4, z + dz, tile)
+    # Axial passage from the street; the rear room opens to the court as an iwan.
+    for z in range(1, lo + 1):
+        b.fill(m, 1, z, m, 2, z, None)
+    for a in range(m - 2, m + 3):
+        spring = h - 1 - abs(a - m)
+        b.fill(a, 1, hi, a, spring - 1, hi, None)
+        b.set(a, spring, hi, tile)
+    for x in (lo, hi):
+        b.fill(x, 1, m, x, 2, m, None)
+    for x in range(m - 1, m + 2):
+        for z in range(m - 1, m + 2):
+            b.set(x, 0, z, tile)
+            b.set(x, 1, z, state("water", level="0"))
+    for x in range(m - 2, m + 3):
+        for z in range(m - 2, m + 3):
+            if abs(x-m) == 2 or abs(z-m) == 2:
+                b.set(x, 1, z, stone)
+    # Vented wind tower on the rear corner, with its cap carried by four piers.
+    for x in range(lo - 1, lo + 2):
+        for z in range(hi, hi + 3):
+            b.set(x, h + 1, z, wall)
+            if x != lo and z != hi + 1:
+                b.fill(x, h + 2, z, x, h + 4, z, wall)
+            b.set(x, h + 5, z, stone)
+    port = b.door(m, 1, 0, "south", wood="spruce", name=name + "-street")
+    port["id"] = port["id"].replace("port.", "port.street.")
+    b.tradition, b.purpose, b.kind = "persian", "courtyard-house", "house"
+    b.notes.append(f"{name}: inward-facing courtyard with an iwan, pool and vented wind tower")
+    return b
+
+
 # --------------------------------------------------------------- registry
 SUB_ARCHITECTS: Dict[Tuple[str, str], Callable[..., BlockBuild]] = {
     ("tudor", "merchant-house"): tudor_merchant_house,
     ("hanseatic", "merchant-house"): hanseatic_gable_house,
     ("norse", "longhouse"): norse_longhouse,
     ("alpine", "cottage"): alpine_chalet,
+    ("aegean", "cottage"): aegean_cottage,
+    ("dutch-golden-age", "merchant-house"): dutch_canal_house,
+    ("persian", "courtyard-house"): persian_court_house,
+    ("japanese-minka", "minka"): japanese_minka,
     ("mediterranean", "courtyard-house"): mediterranean_courtyard_house,
     ("pueblo", "row-house"): pueblo_terrace,
     ("english-medieval", "shop"): english_shop,

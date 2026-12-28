@@ -48,7 +48,7 @@ FORMS = {f.name: f for f in (
     Form(rainkeep.PRODUCT, 'A civic shell keep with an open rotunda, helical stair and four rain towers',
          (40, 36, 42), VARIANTS, REQUIRED | {'shell_wall', 'gate_tower', 'gallery_arch', 'wheel_step',
                                               'watch', 'wall_walk', 'chamber_board', 'merlon'},
-         parameters=('petals', 'twist', 'hand'), rules={**RULES, 'hand': ['east', 'west'],
+         parameters=('petals', 'twist', 'hand', 'foregate'), rules={**RULES, 'hand': ['east', 'west'],
              'width': [36, 46], 'height': [32, 42],
              'depth': [36, 53], 'depth_to_width': [1., 1.17]}),
     Form(rainquay.PRODUCT, 'A two-bank canal district with market houses, rain courts and arched crossings',
@@ -469,6 +469,14 @@ def rule_checks(document, form):
         return
     if form.name == rainkeep.PRODUCT:
         yield from rainkeep.checks(document.placements)
+        if document.metadata['rainwright_rules'].get('foregate'):
+            from .siege_gate import intact as siege_intact
+            yield ('foregate', siege_intact(document.placements, document.request.depth),
+                   'Siege galleries accessible.', 'Broken siege gate or blocked route.', [])
+        if document.metadata['rainwright_rules'].get('north_range'):
+            from .mural import intact
+            yield ('north_range', intact(document.placements, document.request.depth/2-.5),
+                   'North hall has open flues, drains and loops.', 'Broken north range.', [])
     if form.name == rainquay.PRODUCT:
         yield from rainquay.checks(document)
     yield from rainchecks.checks(document.placements, form.name in (CROSSING, rainquay.PRODUCT),

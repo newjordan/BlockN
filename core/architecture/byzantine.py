@@ -39,7 +39,7 @@ from .schema import ArchitectInfo
 ARCHITECT = ArchitectInfo("byzantine", "1.0.0", "Byzantine Architect")
 STYLE = "byzantine"
 KINDS = {
-    "core_fill": "core", "cell": "core", "platform": "foundation", "floor": "slab",
+    "choir_wall": "wall", "core_fill": "core", "cell": "core", "platform": "foundation", "floor": "slab",
     "naos_wall": "wall", "apse_wall": "wall", "narthex_wall": "wall", "partition": "wall",
     "tympanum": "wall", "haunch": "wall", "pier": "pier",
     "great_arch": "arch", "window_arch": "arch", "door_arch": "arch", "arcade_arch": "arch",
@@ -55,6 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -98,12 +99,15 @@ class Church(Coursed):
     """One cross-in-square church, raised from one set of course lines up to the cross on the dome."""
     PALETTE = PALETTE
     TIMBER_KINDS = frozenset({"beam"})
-    BANDED = frozenset({"naos_wall", "apse_wall", "narthex_wall", "partition", "tympanum", "haunch",
+    BANDED = frozenset({"choir_wall", "naos_wall", "apse_wall", "narthex_wall", "partition", "tympanum", "haunch",
                         "window_arch", "door_arch", "arcade_arch"})
 
     def __init__(self, request):
         super().__init__(request)
         self.stone_courses = self.pick("bands", (2, 3))
+        self.triconch = request.parameters.get("triconch", False)
+        if not isinstance(self.triconch, bool):
+            raise ValueError("triconch must be boolean")
 
     def compose(self):
         self.plan()
@@ -112,10 +116,60 @@ class Church(Coursed):
         self.partitions()
         self.supports()
         self.apses()
+        if self.triconch:
+            self.choirs()
         self.crown()
         self.vaults()
         self.roofs()
         self.floors()
+        baptism = self.request.parameters.get('baptistery', False)
+        if not isinstance(baptism, bool) or (baptism and not self.triconch):
+            raise ValueError('baptistery requires a triconch and a boolean switch')
+        if baptism:
+            from .baptistery import raise_rotunda
+            raise_rotunda(self)
+        port = self.request.parameters.get('harbour', False)
+        if not isinstance(port, bool) or (port and (not self.triconch or baptism)):
+            raise ValueError('harbour requires a triconch with a free western front')
+        if port:
+            from .harbour import harbour
+            harbour(self)
+        yard = self.request.parameters.get('neorion', False)
+        if not isinstance(yard, bool) or (yard and not port):
+            raise ValueError('neorion requires a harbour landing')
+        if yard:
+            from .neorion import neorion
+            neorion(self)
+        tank = self.request.parameters.get('castellum', False)
+        if not isinstance(tank, bool) or (tank and (not port or yard)):
+            raise ValueError('castellum requires the free western quay of a harbour')
+        if tank:
+            from .tria import castellum
+            castellum(self)
+        store = self.request.parameters.get('granary', False)
+        if not isinstance(store, bool) or (store and not port):
+            raise ValueError('granary requires a harbour landing')
+        if store:
+            from .granary import granary
+            granary(self)
+        light = self.request.parameters.get('pharos', False)
+        if not isinstance(light, bool) or (light and (not port or yard or tank or store)):
+            raise ValueError('pharos requires an unobstructed harbour')
+        if light:
+            from .pharos import lighthouse
+            lighthouse(self)
+        loge = self.request.parameters.get('tribune', False)
+        if not isinstance(loge, bool) or (loge and (not self.triconch or baptism or port)):
+            raise ValueError('tribune requires a triconch with a free western front')
+        if loge:
+            from .tribune import tribune
+            tribune(self)
+        cliff = self.request.parameters.get('lavra', False)
+        if not isinstance(cliff, bool) or (cliff and (not self.triconch or baptism or port or loge)):
+            raise ValueError('lavra requires an unobstructed triconch forecourt')
+        if cliff:
+            from .meteora import lavra
+            lavra(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -234,6 +288,11 @@ class Church(Coursed):
         self.top_cell = self.y_cw if self.five else self.y_e
         self.pitch_r = (r + .32 - .55 * a) / self.c        # the arm roofs clear their vaults by a course of tile
         self.ridge = self.y_e + self.pitch_r * self.c
+        if self.triconch:
+            if self.w < 20:
+                raise ValueError("triconch needs a naos at least 20 m wide")
+            self.choir_radius = .81 * r
+            self.choir_spring = self.line(min(self.ys, self.y_e - self.choir_radius - .4))
         self.rays = {"concept": 7, "standard": 9, "presentation": 11}[self.detail]
         sides = self.pick("drum", ("round", 8, 12, 14))
         self.sides = sides if isinstance(sides, int) and self.lights % sides == 0 and self.lights // sides in (1, 2) else None
@@ -281,7 +340,9 @@ class Church(Coursed):
             for lo, hi, top, lit in ((self.z0, -c, self.top_cell, rooms), (-c, c, self.y_e, True),
                                      (c, self.z1, self.top_cell, rooms)):
                 voids = Lights(self.y_f)
-                if lit:
+                if self.triconch and lo == -c:
+                    self.door(voids, 0, self.choir_radius - .62, self.choir_spring, .34, f"choir.{sign}")
+                elif lit:
                     arm = lo == -c
                     self.light(voids, 0, self.ys - (.35 if arm else .6) * self.a,
                                clamp((.09 if arm else .075) * self.a, .25, .6), (.3 if arm else .22) * self.a, .22,
@@ -419,6 +480,32 @@ class Church(Coursed):
             self.stack("pier", sign * self.hb, self.y_f, west + .15, .5, .3, self.y_nv - self.y_f)
 
     # --------------------------------------------------------------- apses
+    def choirs(self):
+        """Opposed singers' exedrae project beyond the nominal naos width."""
+        r, y = self.choir_radius, self.choir_spring
+        for side, angle in ((1, 0), (-1, math.pi)):
+            x = side * self.W / 2
+            centre = (x, 0)
+            arc = (angle - math.pi / 2, angle + math.pi / 2)
+            # Radial paving and its stepped footing, closed by a half-disc at the axis.
+            for role, bottom, top, radius in (("platform", 0, .2, r+.24), ("floor", .2, .3, r)):
+                rings = np.linspace(.55, radius, math.ceil(radius)+1)
+                for a, b in zip(rings, rings[1:]):
+                    self.radial(role, centre, a, b, bottom, top, arc=arc, choir=side)
+                self.half_cap(role, x, arc, .55, bottom, top, side)
+            lights = [(angle + k*.82, self.line(.38*y), .39, self.line(.83*y)-.61,
+                       .22, f"choir.{side}.{k}") for k in (-1, 0, 1)]
+            self.curved("choir_wall", centre, r, self.y_f, y, lights, arc, thick=.72, choir=side)
+            self.radial("cornice", centre, r, r+.14, y-.16, y, arc=arc, choir=side)
+            self.dome("conch", centre, y, r, .46, arc, choir=side)
+            top, cap = self.dome("deck", centre, y, r+.09, .09, arc, choir=side)
+            self.half_cap("deck", x, arc, cap, top, top+.1, side)
+
+    def half_cap(self, role, x, arc, radius, bottom, top, side):
+        points = [(x + radius*math.cos(q), y, radius*math.sin(q))
+                  for q in np.linspace(*arc, 17) for y in (bottom, top)]
+        self.mesh(role, hull(points), choir=side)
+
     def apses(self):
         """Round apses under half-domes: one for the sanctuary, a lesser one for each side room."""
         self.apse((0.0, self.z1), self.rb, self.ys, 3)
@@ -528,7 +615,9 @@ class Church(Coursed):
                         for k in range(count):
                             s0, s1 = top * k / count, top * (k + 1) / count
                             points = corners(ra, rb, s0, s1, y0) + corners(ra, rb, s0, s1, y1)
-                            mesh = solid(points) if len(points) >= 4 else None
+                            if len(points) < 4 or np.linalg.matrix_rank(np.diff(points, axis=0), tol=1e-9) < 3:
+                                continue
+                            mesh = solid(points)
                             if mesh is not None and max(mesh.extents) <= 1.5:
                                 self.stone("pendentive", mesh, host, first + course, corner=corner)
 
@@ -784,6 +873,43 @@ def _points(p):
     return np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)]) * p.dimensions + _lo(p)
 
 
+def choir_clear(c, boxes):
+    """Check the transverse processional path and both axial lights after recentering."""
+    z = -(c.z0 - c.narthex - c.outer + c.z1 + c.rb) / 2
+    lo, hi = np.asarray(boxes).transpose(1, 0, 2)
+    if c.request.parameters.get("lavra"):
+        from .meteora import DATUM
+        lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
+    extent = c.W / 2 + c.choir_radius
+    sill = c.line(.38*c.choir_spring)
+    for x, y, dx, dy, dz in ((0, .32, extent-1, 2.1, .65),
+                            (extent-.4, sill+.08, .55, .45, .11),
+                            (.4-extent, sill+.08, .55, .45, .11)):
+        if np.any(((hi > [x-dx, y, z-dz]) & (lo < [x+dx, y+dy, z+dz])).all(axis=1)):
+            return False
+    return True
+
+
+def complete_conch(stones):
+    """Each course spans a half circle with the same number of meridians."""
+    courses = defaultdict(list)
+    for stone in stones:
+        courses[stone.parameters['course']].append(stone)
+    if len(courses) < 2 or sorted(courses) != list(range(len(courses))):
+        return False
+    count = len(courses[0])
+    for k, row in courses.items():
+        if len(row) != count or count < 12:
+            return False
+        ordered = sorted(row, key=lambda p: p.position[2])
+        for a, b in zip(ordered, ordered[1:]):
+            if (np.linalg.norm(_points(a)[:, None] - _points(b), axis=2).min(1) < 1e-5).sum() < 4:
+                return False
+        if k and abs(_lo(row[0])[1] - _hi(courses[k-1][0])[1]) > TOL:
+            return False
+    return True
+
+
 def rule_checks(document, form):
     """Rules of the cross-in-square church, measured from the members after any metadata is stripped."""
     roles = defaultdict(list)
@@ -791,6 +917,82 @@ def rule_checks(document, form):
         roles[p.role].append(p)
     placements = document.placements
     variant = next((p.parameters.get("style") for p in placements if p.parameters.get("style")), None)
+
+    if document.request.parameters.get('triconch'):
+        c = Church(document.request)
+        c.plan()
+        shells = [p for p in roles['conch'] if p.parameters.get('choir')]
+        ok = all(complete_conch([p for p in shells if p.parameters['choir'] == side]) for side in (-1, 1))
+        ok = ok and choir_clear(c, [(_lo(p), _hi(p)) for p in placements])
+        yield ('lateral_choirs', ok, 'Both semi-domes close over a clear cross aisle.',
+               'Broken choir masonry or blocked passage or light.', [p.id for p in shells] * (not ok))
+
+        if document.request.parameters.get('pharos'):
+            from .pharos import intact
+            yield ('pharos', intact(placements), 'Sea gate, lantern and ramp complete.',
+                   'Lost gate or gallery key, ramp slab, beacon or landing.', [])
+
+        if document.request.parameters.get('lavra'):
+            from .meteora import faults, intact
+            ok = intact(placements) and not list(faults(c, [(_lo(p), _hi(p)) for p in placements]))
+            yield ('lavra', ok, 'Pilgrim stair and cistern clear.',
+                   'Broken vault, stair, draw shaft or court.', [])
+
+        if document.request.parameters.get('tribune'):
+            from .tribune import faults
+            parts = Counter(p.parameters.get('tribune') for p in placements)
+            rows = Counter(p.parameters['course'] for p in roles['conch'] if p.parameters.get('tribune') == 'shell')
+            keys = {p.parameters.get('opening_id') for p in roles['window_arch'] if p.parameters.get('keystone')}
+            ok = (parts['ramp'] == 216 and parts['grille'] == 42 and parts['rail'] == 18
+                  and parts['barrel'] == 54*(len(c.sectors(2,.5))-1) and parts['cap'] == 1
+                  and len(rows) >= 2 and len(set(rows.values())) == 1
+                  and all(f'loge.{part}.{j}.{k}' in keys for j in range(4)
+                          for part, indices in [('base',range(5)),('screen',(-1,1))] for k in indices)
+                  and not list(faults(c, [(_lo(p), _hi(p)) for p in placements])))
+            yield ('tribune', ok, 'Imperial ascent and oratory intact.',
+                   'Broken ramp, arcade, screen, dome or blocked imperial way.', [])
+
+        if document.request.parameters.get('castellum'):
+            from .tria import calibrated, faults, intact
+            boxes = [(_lo(p), _hi(p)) for p in placements]
+            ok = intact(placements) and calibrated(c,boxes) and not list(faults(c,boxes))
+            yield ('castellum', ok, 'Inspection walks and three gauge mouths intact.',
+                   'Broken aqueduct, dome, blocked spillway or interrupted walk.', [])
+
+        if document.request.parameters.get('neorion'):
+            from .neorion import faults, intact
+            ok = intact(placements) and not list(faults(c, [(_lo(p), _hi(p)) for p in placements]))
+            yield ('neorion', ok, 'Twin slips and capstan intact.',
+                   'Broken shed, slip, chain or blocked crew route.', [])
+
+        if document.request.parameters.get('granary'):
+            from .granary import faults
+            parts = Counter(p.parameters.get('store') for p in placements)
+            keys = {p.parameters['opening_id'] for p in roles['window_arch']
+                    if p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('sitos.')}
+            ok = (len(keys) == 111 and parts['rise'] == 128 and parts['pan'] == 10
+                  and parts['balance'] == 5 and not list(faults(c, [(_lo(p), _hi(p)) for p in placements])))
+            yield ('granary', ok, 'Quay, weighing court and five grain drops intact.',
+                   'Broken arcade, scale, stair, loading eye or inspection route.', [])
+
+        if document.request.parameters.get('harbour'):
+            from .harbour import faults
+            keys = {p.parameters['opening_id'] for p in roles['window_arch']
+                    if p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('port.')}
+            ok = len(keys) == 58 and not list(faults(c, [(_lo(p), _hi(p)) for p in placements]))
+            yield ('harbour', ok, 'Tidal gate and quay routes intact.',
+                   'Missing harbour key, broken stair or blocked passage.', [])
+
+        if document.request.parameters.get('baptistery'):
+            from .baptistery import faults
+            shell = [p for p in roles['conch'] if p.parameters.get('font') == 'shell']
+            rows = Counter(p.parameters['course'] for p in shell)
+            keys = [p for p in roles['window_arch'] if p.parameters.get('keystone') and
+                    str(p.parameters.get('opening_id')).startswith('walk.')]
+            ok = (len(rows) >= 2 and len(set(rows.values())) == 1 and len(keys) == 10
+                  and not list(faults(c, [(_lo(p), _hi(p)) for p in placements])))
+            yield ('baptistery', ok, 'Dome and processional route intact.',
+                   'Missing rotunda masonry or broken font route.', [])
 
     # 1. Four arches of one span and one crown stand on the edges of a single square.
     arches = _groups(roles["great_arch"])
@@ -937,7 +1139,7 @@ def rule_checks(document, form):
            [p.id for group in arms.values() for p in group] + [p.id for p in covers] if not ok else [])
 
     # 9. Follow the central crown from the shell through the oculus cap to the finial.
-    roofs = max((float(_points(p)[:, 1].max()) for p in roles["roof"]), default=0.0)
+    roofs = max((float(_points(p)[:, 1].max()) for p in roles["roof"] if not p.parameters.get("pharos")), default=0.0)
     cross = [p for p in roles["finial"] if "cross" in str(p.parameters.get("construction"))]
     tip = max(cross, key=lambda p: _hi(p)[1], default=None)
     caps = [p for p in roles["cornice"] if p.parameters.get("construction") == "lead cap"

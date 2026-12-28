@@ -13,10 +13,10 @@ ARCHITECT = ArchitectInfo('germancastles', '1.1.0', 'German Castle Architect')
 STYLE = 'german-castles'
 BAVARIA, EIFEL, SWABIA = ('neuschwanstein-inspired-palace', 'burg-eltz-inspired-castle',
                           'hohenzollern-inspired-castle')
-KINDS = dict(casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
+KINDS = dict(cannon="ornament",stream='ornament', pane='window', tuf='wall', leaf='ornament', gold='wall', lapis='wall', serpent='wall', basalt='floor', firebrick='wall', limestone='wall', rib='wall', web='wall', pavement='floor', casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
              spire='roof', cornice='beam', light='window', sill='beam', gable='wall',
              dress='ornament', tracery='ornament', stair='floor', framing='beam', gate='wall', curtain='wall', pinnacle='ornament')
-SUBSTANCES = dict(casement='oak', crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
+SUBSTANCES = dict(cannon="bell-bronze",pane='window-glass', tuf='granite', casement='oak', crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
                   gate='sandstone', pinnacle='bell-bronze', terrace='earth-fill')
 MASSIVE = {'crag': 'In-situ bedrock of the castle hill, not a quarried building member.'}
 DATA = {
@@ -244,7 +244,7 @@ class Castle(Poem):
         name=self.form.name
         stone={BAVARIA:(231,222,199), EIFEL:(165,145,126), SWABIA:(194,158,112)}[name]
         if self.variant=='warm-ivory': stone=(234,207,168)
-        self.PALETTE={k:(*v,255) for k,v in dict(casement=(157,119,80),hall=stone,tower=stone,curtain=stone,roof=(56,72,82),
+        self.PALETTE={k:(*v,255) for k,v in dict(cannon=(68,87,76),casement=(157,119,80),hall=stone,tower=stone,curtain=stone,roof=(56,72,82),
             spire=(45,64,76),crag=(116,113,102),terrace=(119,134,94),cornice=(213,192,158),
             gate=(176,94,68),light=(47,58,63),sill=(214,197,165),framing=(127,48,33),
             gable=(234,218,183),pinnacle=(201,157,73),dress=(219,198,163),tracery=(171,154,125),stair=(176,168,149)).items()}
@@ -263,6 +263,84 @@ def build_document(request):
 
 
 def rule_checks(document, _form):
+    if _form.name == SWABIA:
+        from .vorwerk import keyed
+        from .salient import intact
+        from . import arsenal
+        from . import royal_library
+        from . import falkenstein
+        from . import adler
+        from . import panzerhof
+        from . import reitschule
+        yield ("reitschule", reitschule.intact(document.placements), "Riding school complete.",
+               "Lost vault key, ramp flag, manger, bench or stair.", [])
+        yield ("panzerhof", panzerhof.intact(document.placements), "Armoury complete.",
+               "Lost gun-store key, road flag, stair, gallery key or trophy.", [])
+        yield ("adler", adler.intact(document.placements), "Dynastic chapel complete.",
+               "Lost burial ring, tomb lid, stair, tribune key or sanctuary panel.", [])
+        yield ("falkenstein", falkenstein.intact(document.placements), "Radial battery complete.",
+               "Missing casemate key, cannon or haulage flag.", [])
+        yield ("royal_library", royal_library.intact(document.placements), "Library complete.",
+               "Lost vault, arch key, reading bay or spiral tread.", [])
+        yield ("arsenal", arsenal.intact(document.placements), "Gun road and magazines complete.",
+               "Missing arsenal key or gun ramp flag.", [])
+        yield ("east_battery", intact(document.placements), "Battery and descent complete.",
+               "Missing casemate key or ramp course.", [])
+        yield ('bridgehead', keyed(document.placements), 'Bridge and casemates keyed.',
+               'Missing span or traverse key.', [])
+    if _form.name == BAVARIA:
+        from .palas import intact
+        from . import throne
+        from . import grotto
+        yield ('venus', grotto.intact(document.placements), 'Garden arcades and cascade complete.',
+               'Lost reservoir, arcade key, glass vault or waterfall course.', [])
+        from . import carriage
+        from . import coachcourt
+        from . import lohengrin
+        yield ('lohengrin', lohengrin.intact(document.placements), 'Cliff theatre complete.',
+               'Lost theatre arcade, seating, vault, stair or royal box.', [])
+        from . import hesperides
+        yield ("hesperides", hesperides.intact(document.placements), "Citrus galleries complete.",
+               "Lost arcade key, flue, stair or glazed barrel.", [])
+        yield ("coachcourt", coachcourt.intact(document.placements), "Coach court complete.",
+               "Lost ramp, arcade or rotunda fabric.", [])
+        yield ('carriage', carriage.intact(document.placements), 'Royal bridge and return stairs complete.',
+               'Missing gate wedge, arcade key, step or turn.', [])
+        from . import belvedere
+        yield ("lake_stair", belvedere.intact(document.placements), "Lake stair and lantern complete.",
+               "Broken stair or summit vault.", [])
+        yield ("throne_hall", throne.intact(document.placements), "Royal vaults, orders, mosaic and twin stairs complete.",
+               "Lost royal order, vault, mosaic, throne or stair course.", [])
+        yield ('singers_hall', intact(document.placements), 'Palas arcades keyed and vault closed.',
+               'Missing arcade key or broken vault joint.', [])
+    if _form.name == EIFEL:
+        from . import river_kitchen
+        from . import eltz_bakery
+        from . import eltz_toll
+        from . import eltz_banquet
+        from . import eltz_mint
+        from . import wollhof
+        yield ("wollhof", wollhof.intact(document.placements), "Pack road, cloth halls and counting house complete.",
+               "Lost exchange key, measure, board or stair stone.", [])
+        yield ("silbergrat", eltz_mint.intact(document.placements), "Mint vaults, dies and bridge complete.",
+               "Missing mint key, die stone or bridge rise.", [])
+        yield ("high_kitchen", eltz_banquet.intact(document.placements), "Serving bridge and hoods complete.",
+               "Missing kitchen key or hood leaf.", [])
+        yield ("pfennig_house", eltz_toll.intact(document.placements), "Treasury keyed and flights complete.",
+               "Lost treasury arch key or stair tread.", [])
+        yield ("bread_quay", eltz_bakery.intact(document.placements), "Bread quay keyed and stair complete.",
+               "Lost bread quay key or service step.", [])
+        from . import river_gallery
+        yield ("river_gallery", river_gallery.intact(document.placements), "Gallery keyed and stair complete.",
+               "Missing river arcade key, buttress cap or stair stone.", [])
+        yield ("river_kitchen", river_kitchen.intact(document.placements), "Quay and cookhouse keyed.",
+               "Missing quay tread or kitchen keystone.", [])
+        from .kempenich import intact
+        yield ('family_house', intact(document.placements), 'Vaults keyed and vice complete.',
+               'Lost key, newel or tread.', [])
+        from .burgeltz import south_bearing
+        yield ("south_bearing", south_bearing(document.placements), "South strip footings seated on stepped rock.",
+               "Broken foundation course or unsupported south ledge.", [])
     yield from castleworks.checks(document.placements)
     tips=[p.position[1]+p.dimensions[1]/2 for p in document.placements if p.role=='pinnacle']
     h=document.request.height or _form.defaults[1]

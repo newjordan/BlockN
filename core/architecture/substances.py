@@ -151,6 +151,15 @@ _CATEGORIES = ("stone", "earth", "soil", "binder", "timber", "roofing", "metal",
 
 
 SUBSTANCES: Dict[str, Substance] = {substance.id: substance for substance in (
+    Substance(
+        id="wind-packed-snow", name="Wind-packed snow", category="earth",
+        density=350.0, density_range=(250.0, 500.0),
+        compressive_strength=0.15, tensile_strength=0.02, elastic_modulus=0.05,
+        friction=0.40, color_low=(195, 211, 223), color_high=(244, 249, 251),
+        roughness=0.94, metallic=0.0,
+        weathering=("wind scours exposed edges", "temperature and sintering change the bond"),
+        basis="Indicative seasonal snow mechanics; highly dependent on density and temperature.",
+    ),
     # ------------------------------------------------------------- stone
     Substance(
         id="limestone", name="Limestone", category="stone",
@@ -226,6 +235,16 @@ SUBSTANCES: Dict[str, Substance] = {substance.id: substance for substance in (
             "gypsum crusts blacken in polluted air",
         ),
         basis="typical engineering-handbook range for calcitic marble",
+    ),
+    Substance(
+        id="travertine", name="Travertine", category="stone",
+        density=2400.0, density_range=(2100.0, 2600.0),
+        compressive_strength=55.0, tensile_strength=4.0, elastic_modulus=30.0,
+        friction=0.66,
+        color_low=(173, 146, 112), color_high=(223, 198, 160),
+        roughness=0.82, metallic=0.0,
+        weathering=("open pores collect dirt", "acidic runoff etches the calcite surface"),
+        basis="representative values for porous building travertine; varies with bedding and porosity",
     ),
     Substance(
         id="basalt", name="Basalt", category="stone",
@@ -519,6 +538,15 @@ SUBSTANCES: Dict[str, Substance] = {substance.id: substance for substance in (
         basis="typical range for fired clay roof tile",
     ),
     Substance(
+        id="reed-bundle", name="Lashed reed bundle", category="timber",
+        density=180.0, density_range=(100.0, 300.0),
+        compressive_strength=0.8, tensile_strength=2.0, elastic_modulus=0.15,
+        friction=0.55, color_low=(126, 105, 69), color_high=(204, 168, 102),
+        roughness=0.92, metallic=0.0,
+        weathering=("exposed culms fade from gold to grey-brown",),
+        basis="nominal bulk reed estimates; not a design value for a lashed assembly",
+    ),
+    Substance(
         id="thatch", name="Thatch", category="roofing",
         density=150.0, density_range=(90.0, 220.0),
         compressive_strength=0.8, tensile_strength=2.0, elastic_modulus=0.15,
@@ -584,6 +612,24 @@ SUBSTANCES: Dict[str, Substance] = {substance.id: substance for substance in (
         ),
         basis="typical values for wrought iron",
     ),
+    Substance(
+        id="galvanized-steel", name="Galvanized mild steel", category="metal",
+        density=7850.0, density_range=(7750.0, 7900.0),
+        compressive_strength=250.0, tensile_strength=400.0, elastic_modulus=200.0,
+        friction=0.40, color_low=(101, 112, 115), color_high=(176, 185, 188),
+        roughness=0.50, metallic=1.0,
+        weathering=("zinc dulls to a matte patina", "cut edges can rust after zinc depletion"),
+        basis="typical low-carbon steel properties; zinc coating mass neglected",
+    ),
+    Substance(
+        id="cast-iron", name="Gray cast iron", category="metal",
+        density=7200.0, density_range=(6900.0, 7500.0),
+        compressive_strength=600.0, tensile_strength=150.0, elastic_modulus=100.0,
+        friction=0.50, color_low=(64, 63, 61), color_high=(101, 99, 96),
+        roughness=0.62, metallic=1.0,
+        weathering=("paint loss exposes the casting to rust",),
+        basis="illustrative values for gray iron, not a historic casting specification",
+    ),
     # ------------------------------------------------------------- glass
     Substance(
         id="window-glass", name="Window glass", category="glass",
@@ -599,6 +645,24 @@ SUBSTANCES: Dict[str, Substance] = {substance.id: substance for substance in (
         basis="typical values for soda-lime window glass; design tensile stress is far lower",
     ),
     # ----------------------------------------------------------- textile
+    Substance(
+        id="wool-felt", name="Pressed wool felt", category="textile",
+        density=200.0, density_range=(100.0, 350.0),
+        compressive_strength=0.03, tensile_strength=1.0, elastic_modulus=0.02,
+        friction=0.60, color_low=(164, 146, 116), color_high=(237, 226, 200),
+        roughness=1.0, metallic=0.0,
+        weathering=("the exposed wool mats and darkens with age",),
+        basis="illustrative effective properties for thick nonstructural wool felt",
+    ),
+    Substance(
+        id="hemp-rope", name="Twisted hemp rope", category="textile",
+        density=850.0, density_range=(650.0, 1000.0),
+        compressive_strength=0.0, tensile_strength=35.0, elastic_modulus=1.0,
+        friction=0.50, color_low=(125, 101, 68), color_high=(191, 161, 112),
+        roughness=0.94, metallic=0.0,
+        weathering=("the fibres darken and fray with exposure",),
+        basis="illustrative effective properties for loose twisted plant fibre, not a rope rating",
+    ),
     Substance(
         id="painted-linen", name="Painted linen", category="textile",
         density=420.0, density_range=(280.0, 600.0),
@@ -690,6 +754,8 @@ def finish_tone(
 # Lead whitening and copper verdigris keep a larger age drive: that patina is
 # the material, and exposure still decides which faces take it.
 WEATHERING = {profile.substance_id: profile for profile in (
+    _profile("wind-packed-snow", (0., 0.), (0.04, 0.01), (232, 241, 247), (0.05, 0.02), "open",
+             (220, 232, 240), 0.05, 0.08, 0.04, 0.4),
     _profile("limestone", (0.68, 0.08), (0.42, 0.08), PALE_WASH, (0.06, 0.04), "open",
              OXIDE_BROWN, 0.08, 0.08, 0.55, 1.0),
     _profile("sandstone", (0.22, 0.08), (0.16, 0.08), IRON_RED, (0.08, 0.04), "open",
@@ -704,6 +770,8 @@ WEATHERING = {profile.substance_id: profile for profile in (
              OXIDE_BROWN, 0.16, 0.10, 0.28, 0.8),
     _profile("marble", (0.12, 0.06), (0.40, 0.08), SOOT_BLACK, (0.16, 0.10), "shelter",
              PALE_WASH, 0.14, 0.36, 0.32, 0.8),
+    _profile("travertine", (0.23, 0.08), (0.31, 0.08), PALE_WASH, (0.10, 0.06), "open",
+             SOOT_BLACK, 0.26, 0.24, 0.34, 1.0),
     _profile("basalt", (0.10, 0.04), (0.14, 0.08), OXIDE_BROWN, (0.22, 0.10), "open",
              OXIDE_BROWN, 0.36, 0.06, 0.22, 0.6),
     _profile("tuff", (0.28, 0.08), (0.18, 0.08), PALE_WASH, (0.10, 0.06), "open",
@@ -748,6 +816,8 @@ WEATHERING = {profile.substance_id: profile for profile in (
              RUST, 0.10, 0.08, 0.18, 0.3),
     _profile("clay-roof-tile", (0.52, 0.08), (0.18, 0.08), BIOFILM_GREEN, (0.28, 0.10), "open",
              IRON_RED, 0.12, 0.08, 0.22, 0.3),
+    _profile("reed-bundle", (0.18, 0.07), (0.22, 0.08), SILVER_GREY, (0.40, 0.12), "open",
+             OXIDE_BROWN, 0.12, 0.06, 0.20, 0.3),
     _profile("thatch", (0.22, 0.08), (0.32, 0.08), (132, 118, 90), (0.40, 0.12), "open",
              (132, 118, 90), 0.14, 0.04, 0.14, 0.2),
     _profile("lead-sheet", (0.02, 0.02), (0.08, 0.04), LEAD_WHITE, (0.22, 0.70), "open",
@@ -756,10 +826,18 @@ WEATHERING = {profile.substance_id: profile for profile in (
              OXIDE_BROWN, 0.05, 0.24, 0.08, 0.2),
     _profile("bell-bronze", (0.03, 0.02), (0.07, 0.04), VERDIGRIS, (0.30, 0.42), "shelter",
              OXIDE_BROWN, 0.03, 0.24, 0.08, 0.2),
+    _profile("galvanized-steel", (0.02, 0.02), (0.12, 0.08), PALE_WASH, (0.25, 0.22), "open",
+             RUST, 0.14, 0.16, 0.10, 0.3),
+    _profile("cast-iron", (0.02, 0.02), (0.14, 0.08), RUST, (0.42, 0.12), "open",
+             RUST, 0.36, 0.28, 0.20, 0.4),
     _profile("wrought-iron", (0.02, 0.02), (0.14, 0.08), RUST, (0.42, 0.12), "open",
              RUST, 0.36, 0.28, 0.20, 0.4),
     _profile("window-glass", (0.06, 0.02), (0.10, 0.08), PALE_WASH, (0.14, 0.10), "open",
              PALE_WASH, 0.04, 0.12, 0.08, 0.2),
+    _profile("wool-felt", (0.12, 0.03), (0.18, 0.08), (151, 131, 100), (0.18, 0.08), "shelter",
+             (151, 131, 100), 0.05, 0.04, 0.20, 0.12),
+    _profile("hemp-rope", (0.14, 0.03), (0.16, 0.08), (106, 89, 66), (0.22, 0.10), "shelter",
+             (137, 116, 87), 0.04, 0.06, 0.25, 0.06),
     _profile("painted-linen", (0.12, 0.04), (0.16, 0.08), (188, 150, 140), (0.36, 0.12), "open",
              (188, 150, 140), 0.10, 0.05, 0.10, 0.2),
 )}

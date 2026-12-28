@@ -1,0 +1,282 @@
+from core.architecture import BuildRequest, build
+from core.architecture.byzantine import Church, choir_clear, complete_conch
+
+
+def test_triconch():
+    request = BuildRequest(product='byzantine-church', variant='five-dome', detail='concept',
+                           width=26, height=35, depth=40, bays=16, parameters={'triconch': True})
+    result = build(request)
+    c = Church(request)
+    c.plan()
+    for side in (-1, 1):
+        shell = [p for p in result.document.placements if p.role == 'conch' and p.parameters.get('choir') == side]
+        assert complete_conch(shell)
+        for i in (0, len(shell)//2, len(shell)-1):
+            assert not complete_conch(shell[:i]+shell[i+1:])
+    boxes = [b.mesh.bounds for b in result.scene.blocks]
+    assert len(boxes) >= 10000 and choir_clear(c, boxes)
+    z = -(c.z0 - c.narthex - c.outer + c.z1 + c.rb) / 2
+    for side in (-1, 1):
+        x = side*(c.W/2 - c.t)
+        assert not choir_clear(c, [*boxes, [[x, .3, z], [x+.3, 2, z+.3]]])
+    assert result.quality.status == 'pass'
+
+
+def test_baptistery_damage():
+    from core.architecture.baptistery import faults, plan
+    from core.architecture.byzantine import rule_checks
+
+    request = BuildRequest(product='byzantine-church', variant='five-dome', detail='concept',
+                           width=26, height=35, depth=40, bays=16,
+                           parameters={'triconch': True, 'baptistery': True})
+    result = build(request)
+    assert result.quality.status == 'pass'
+    c = Church(request)
+    c.plan()
+    doc = result.document
+    boxes = [b.mesh.bounds for b in result.scene.blocks]
+    assert len(boxes) > 10000 and not list(faults(c, boxes))
+    z, west = plan(c)
+    z -= (west+c.z1+c.rb)/2
+    for offset in (-7.5, -5, -2, 0, 2, 5, 7.5, 16, 23.5):
+        obstacle = [[-.2, .3, z+offset], [.2, 2.5, z+offset+.2]]
+        assert list(faults(c, [*boxes, obstacle]))
+    for part in ('step', 'approach', 'shell', 'bed', 'key'):
+        def matches(p):
+            if part == 'key':
+                return p.parameters.get('opening_id') == 'walk.1.2' and p.parameters.get('keystone')
+            return p.parameters.get('font') == part and (part != 'bed' or abs(p.position[2]-z) < .7)
+        i = next(i for i, p in enumerate(doc.placements) if matches(p))
+        missing = doc.placements.pop(i)
+        assert not next(ok for code, ok, *_ in rule_checks(doc, c.form) if code == 'baptistery'), part
+        doc.placements.insert(i, missing)
+
+
+def test_harbour_damage():
+    from core.architecture.harbour import faults
+    from core.architecture.byzantine import rule_checks
+
+    request = BuildRequest(product='byzantine-church', variant='five-dome', detail='concept',
+                           width=26, height=35, depth=40, bays=16,
+                           parameters={'triconch': True, 'harbour': True})
+    result = build(request)
+    assert result.quality.status == 'pass'
+    c = Church(request)
+    c.plan()
+    doc = result.document
+    boxes = [b.mesh.bounds for b in result.scene.blocks]
+    assert len(boxes) > 10000 and not list(faults(c, boxes))
+    z = (c.z0-c.narthex-c.outer-c.z1-c.rb)/2
+    for x,y,v in [(0,1,-36),(0,4,-9.5),(-6,4,-35),(6,4,-22),(0,3,-14),(0,3,-5)]:
+        assert list(faults(c, [*boxes, [[x,y,z+v],[x+.3,y+.5,z+v+.2]]]))
+    for name in ('chain.3','guard.-1.2','walk.1.-1.5','rise','walk'):
+        def target(p):
+            if '.' in name:
+                return p.parameters.get('opening_id') == 'port.'+name and p.parameters.get('keystone')
+            return p.role == 'floor' and p.parameters.get('port') == name and abs(p.position[0]) % 6 in (.5,5.5)
+        i = next(i for i,p in enumerate(doc.placements) if target(p))
+        missing = doc.placements.pop(i)
+        assert not next(ok for code,ok,*_ in rule_checks(doc,c.form) if code == 'harbour'), name
+        doc.placements.insert(i,missing)
+
+
+def test_tribune_damage():
+    import numpy as np
+    from core.architecture.tribune import faults, graded
+    from core.architecture.byzantine import rule_checks
+
+    request = BuildRequest(product='byzantine-church', variant='five-dome', detail='concept',
+                           width=26, height=35, depth=40, bays=16,
+                           parameters={'triconch': True, 'tribune': True})
+    result = build(request)
+    assert result.quality.status == 'pass'
+    c = Church(request)
+    c.plan()
+    doc = result.document
+    boxes = [b.mesh.bounds for b in result.scene.blocks]
+    assert len(boxes) > 10000 and not list(faults(c, boxes))
+    triangles = np.concatenate([b.mesh.triangles for b in result.scene.blocks])
+    assert graded(c, triangles)
+    z = (c.z0-c.narthex-c.outer-c.z1-c.rb)/2
+    mid = triangles.mean(axis=1)
+    assert not graded(c, triangles[abs(mid[:,2]-z+15)>1])
+    for x,y,v in [(0,1,-30),(-4,2,-15),(-8,4,-15),(-12,6,-15),(-6,7,-30),(0,7,-37)]:
+        assert list(faults(c, [*boxes, [[x,y,z+v],[x+.3,y+.5,z+v+.2]]]))
+    for part in ('ramp','barrel','grille','shell','cap','loge.base.1.3','loge.screen.2.1'):
+        def matches(p):
+            if part.startswith('loge.'):
+                return p.parameters.get('opening_id') == part and p.parameters.get('keystone')
+            return p.parameters.get('tribune') == part
+        i = next(i for i,p in enumerate(doc.placements) if matches(p))
+        missing = doc.placements.pop(i)
+        assert not next(ok for code,ok,*_ in rule_checks(doc,c.form) if code == 'tribune'), part
+        doc.placements.insert(i,missing)
+
+
+def test_granary_damage():
+    from core.architecture.granary import faults, BINS
+    from core.architecture.byzantine import rule_checks
+
+    request = BuildRequest(product='byzantine-church', variant='five-dome', detail='concept',
+                           width=26, height=35, depth=40, bays=16,
+                           parameters={'triconch': True, 'harbour': True, 'granary': True})
+    result = build(request)
+    assert result.quality.status == 'pass'
+    c = Church(request)
+    c.plan()
+    doc = result.document
+    boxes = [b.mesh.bounds for b in result.scene.blocks]
+    assert len(boxes) > 30000 and not list(faults(c, boxes))
+    z = (c.z0-c.narthex-c.outer-c.z1-c.rb)/2
+    obstacles = [(10,4,-17),(17,7,-10),(23,10,-21),(14,10,-27),(19,4,-23.3)]
+    for x,y,v in obstacles + [(20.4,8,v) for v in BINS]:
+        assert list(faults(c,[*boxes, [[x,y,z+v],[x+.2,y+.2,z+v+.2]]]))
+    keys = [p for p in doc.placements if p.parameters.get('keystone')
+            and str(p.parameters.get('opening_id')).startswith('sitos.')]
+    assert len(keys) == 111
+    for name in ('port.0.1','cross.2.-1','bin.3.9','scale.13.3.4','rise','balance','pan'):
+        def target(p):
+            if '.' in name:
+                return p.parameters.get('opening_id') == 'sitos.'+name and p.parameters.get('keystone')
+            return p.parameters.get('store') == name
+        i = next(i for i,p in enumerate(doc.placements) if target(p))
+        missing = doc.placements.pop(i)
+        assert not next(ok for code,ok,*_ in rule_checks(doc,c.form) if code == 'granary'), name
+        doc.placements.insert(i,missing)
+
+
+def test_neorion_damage():
+    import numpy as np
+    from core.architecture.neorion import faults, graded, intact
+    request = BuildRequest(product='byzantine-church', variant='five-dome', detail='concept',
+                           width=26, height=35, depth=40, bays=16,
+                           parameters={'triconch': True, 'harbour': True, 'neorion': True})
+    result = build(request)
+    c = Church(request)
+    c.plan()
+    boxes = [b.mesh.bounds for b in result.scene.blocks]
+    assert len(boxes)>10000 and not list(faults(c,boxes)), list(faults(c,boxes))[:3]
+    assert result.quality.status == 'pass', [q.code for q in result.quality.checks if q.status=='fail']
+    tri = np.concatenate([b.mesh.triangles for b in result.scene.blocks])
+    z = (c.z0-c.narthex-c.outer-c.z1-c.rb)/2
+    assert graded(c,tri)
+    assert not graded(c,tri[abs(tri[:,:,2].mean(1)-z+27)>1])
+    for x,y,v in [(-28,4,-6),(-30.6,4,-2),(-13,4,-10),(-34,5,-47),(-22,5,-20),
+                  (-38.6,5,-16),(-29.4,4,-34),(-26.6,5,-25),(-17.4,5,-48)]:
+        assert list(faults(c,[*boxes,[[x,y,z+v],[x+.2,y+.2,z+v+.2]]]))
+    parts = result.document.placements
+    selected = {}
+    for i,p in enumerate(parts):
+        if p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('yard.'):
+            selected[p.parameters['opening_id']] = i
+        if p.parameters.get('dock') in ('slip','chain','guide','shell','spindle','flange','cap','bar'):
+            selected[p.parameters['dock']] = i
+    assert len(selected)==116
+    for i in selected.values():
+        removed = parts.pop(i)
+        assert not intact(parts)
+        parts.insert(i,removed)
+
+
+def test_castellum_damage():
+    import numpy as np
+    from core.architecture.tria import X, centre, faults, intact, calibrated
+    request = BuildRequest(product='byzantine-church', variant='five-dome', detail='concept',
+                           width=26, height=35, depth=40, bays=16,
+                           parameters={'triconch': True, 'harbour': True, 'castellum': True})
+    from core.architecture.byzantine import _lo, _hi
+    from core.architecture.members import oversized
+    c = Church(request)
+    parts = c.compose().placements
+    bad = oversized(parts)
+    assert not bad, [(p.role,p.dimensions) for p in bad[:5]]
+    boxes = np.array([(_lo(p),_hi(p)) for p in parts])
+    assert len(boxes)>10000 and not list(faults(c,boxes)), list(faults(c,boxes))[:3]
+    assert calibrated(c,boxes)
+    z = centre(c)
+    for u,y,v in [(29,4,14.4),(18,8.3,14.4),(0,12,14.4),(-7.5,12,9),(7.5,12,-5),
+                  (0,12.5,-39),(3,12,4),(-3,13,9),(0,13,9),(3,13,9)]:
+        point = np.array([X+u,y,z+v])
+        assert next(faults(c,np.vstack((boxes,[[point,point+.15]]))),None)
+    for a,w in [(-3,1),(0,1.5),(3,2)]:
+        damaged = boxes.copy()
+        jamb = (abs(damaged[:,0,0]-X-a-w/2)<1e-5)&(damaged[:,0,2]<z+9.5)&(damaged[:,1,2]>z+9.5)
+        damaged[jamb,0,0] += .1
+        assert not calibrated(c,damaged)
+    selected = {}
+    for i,p in enumerate(parts):
+        if p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('tria.'):
+            selected[p.parameters['opening_id']] = i
+        if p.parameters.get('tank') in ('rise','hood','shell','lip','cap'):
+            selected[p.parameters['tank']] = i
+    assert len(selected)==157
+    for i in selected.values():
+        removed = parts.pop(i)
+        assert not intact(parts)
+        parts.insert(i,removed)
+
+
+def test_meteora_damage():
+    import numpy as np
+    from core.architecture.byzantine import _lo, _hi
+    from core.architecture.masonry import placement_is_masonry_cube, placement_is_oversized
+    from core.architecture.meteora import DATUM, west, faults, intact
+    from core.architecture.members import oversized
+    c = Church(BuildRequest(product='byzantine-church', variant='five-dome', detail='concept',
+                            width=26, height=35, depth=40, bays=16,
+                            parameters={'triconch': True, 'lavra': True}))
+    parts = c.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in parts])
+    assert not any(placement_is_masonry_cube(p) and placement_is_oversized(p) for p in parts)
+    assert len(parts)>10000 and intact(parts)
+    assert not oversized(parts)
+    assert not list(faults(c,boxes)), list(faults(c,boxes))[:4]
+    for x,y,v in [(0,-15,-30),(14,-10,-28),(0,-5,-26),(-14,1,-24),(0,1,-1),
+                  (-12,1,-12),(12,1,-12),(0,-2,-12),(3,-7,-10),(-6,-7,-15),(6,-7,-8)]:
+        p = np.array([x,y+DATUM,west(c)+v])
+        assert next(faults(c,np.vstack((boxes,[[p,p+.1]]))),None)
+    selected = {}
+    for i,p in enumerate(parts):
+        if p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('lavra.'):
+            selected[p.parameters['opening_id']] = i
+        if p.parameters.get('lavra') in ('step','lining'):
+            selected[p.parameters['lavra']] = i
+    assert len(selected)==140
+    for i in selected.values():
+        removed = parts.pop(i)
+        assert not intact(parts)
+        parts.insert(i,removed)
+
+
+def test_pharos_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.masonry import placement_is_masonry_cube, placement_is_oversized
+    from core.architecture.pharos import intact, faults, route
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,harbour=True,pharos=True)))
+    doc = c.compose()
+    parts = doc.placements
+    assert len(parts)>10000 and intact(parts)
+    assert not any(placement_is_masonry_cube(p) and placement_is_oversized(p) for p in parts)
+    z = (c.z0-c.narthex-c.outer-c.z1-c.rb)/2-50
+    blocks = compile_document(doc).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks if b.mesh.bounds[0,2]<z+12])
+    assert not list(faults(tri,z)), list(faults(tri,z))[:3]
+    for x,v,y in list(route())[::44]+[(0,0,1),(2,0,34.5)]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert next(faults(np.concatenate([tri,obstruction.triangles]),z),None)
+    selected = {}
+    for i,p in enumerate(parts):
+        if p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('pharos.'):
+            selected[p.parameters['opening_id']] = i
+        part = p.parameters.get('pharos')
+        if part in ('grade','turn','step','rail','hood','basket','jar','summit'):
+            selected[part,p.parameters.get('flight')] = i
+    assert len(selected)==164
+    for i in selected.values():
+        removed = parts.pop(i)
+        assert not intact(parts)
+        parts.insert(i,removed)

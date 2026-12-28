@@ -28,6 +28,7 @@ from .schema import ArchitectInfo
 ARCHITECT = ArchitectInfo("chinese", "1.0.0", "Chinese Architect")
 STYLE = "chinese"
 KINDS = {
+    "coffer": "infill", "ceiling_rib": "beam", "throne": "infill", "dais": "infill", "boss": "ornament",
     "core_fill": "core",
     "terrace_face": "foundation", "terrace_paving": "slab", "step": "circulation", "ramp": "circulation",
     "baluster_post": "ornament", "baluster_panel": "ornament", "spout": "ornament",
@@ -54,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"terrace_face", "step", "column", "inner_column", "architrave", "bracket_arm", "purlin",
                     "roof_tile", "surround_ridge", "upper_wall", "main_ridge", "hip_ridge", "chiwen"}),
          {"bays": 9},
-         rules={"bays": [5, 9], "bays_meaning": "across the front, and always odd",
+         rules={"bays": [5, 11], "bays_meaning": "across the front, and always odd",
                 "bays_step": 2, "column": "an eave column stands no higher than its bay is wide",
                 "eaves": "the lower eave springs from the eave columns, the upper from the inner columns"}),
 )}
@@ -64,6 +65,7 @@ GLAZE, GLAZE_DARK = (222, 168, 48, 255), (178, 122, 30, 255)
 MARBLE, MARBLE_GREY = (232, 228, 216, 255), (196, 194, 184, 255)
 TIMBER, BRICK = (168, 132, 90, 255), (176, 112, 90, 255)
 PALETTE = {
+    "coffer": PAINT, "ceiling_rib": VERMILION, "throne": GLAZE, "boss": GLAZE,
     "core_fill": (150, 138, 120, 255), "foundation": MARBLE, "slab": MARBLE_GREY, "circulation": MARBLE,
     "column": VERMILION, "entablature": PAINT, "bracket": PAINT, "beam": TIMBER, "roof": GLAZE,
     "ornament": GLAZE, "wall": BRICK, "infill": VERMILION,
@@ -82,6 +84,7 @@ PALETTE = {
 PAINTED = ("column", "inner_column", "architrave", "plate", "bracket_block", "bracket_arm", "purlin",
            "rafter", "flying_rafter", "door", "lattice", "gable_panel", "bargeboard")
 SUBSTANCES = {
+    **{role: "painted-timber" for role in ("coffer", "ceiling_rib", "throne", "boss", "dais")},
     "core_fill": "earth-fill",
     "terrace_face": "marble", "terrace_paving": "marble", "step": "marble", "ramp": "marble",
     "baluster_post": "marble", "baluster_panel": "marble", "spout": "marble", "column_base": "marble",
@@ -324,6 +327,7 @@ class Hall(Composer):
             self.roof(p, self.yt, "main")
         else:
             self.double_eave(x, z)
+            self.audience_chamber(ht)
         return self.document(self.rules(bays, bay, hL, hU, ht))
 
     def rules(self, bays, bay, hL, hU, ht):
@@ -465,7 +469,15 @@ class Hall(Composer):
                       for sx in (-1, 1) for yy in (paving - .42, top)]
             self.mesh("spout", hull(points), construction="carved dragon head")
         for a_, b_ in zip(marks, marks[1:]):
-            self.member("baluster_panel", a_ + .12, b_ - .12, paving, paving + ph - .2, cross - .09, cross + .09)
+            if "palace" in self.form.name:
+                sill = paving + .48 * ph
+                self.member("baluster_panel", a_ + .12, b_ - .12, paving, sill, cross - .09, cross + .09)
+                for t in (.2, .4, .6, .8):
+                    x = a_ + .12 + t * (b_ - a_ - .24)
+                    self.mesh("baluster_panel", round_timber((x, sill, cross), (x, paving + ph - .2, cross),
+                                                             .075, 8, .05), part="spindle")
+            else:
+                self.member("baluster_panel", a_ + .12, b_ - .12, paving, paving + ph - .2, cross - .09, cross + .09)
             self.member("baluster_panel", a_ + .12, b_ - .12, paving + ph - .2, paving + ph - .08, cross - .11, cross + .11, part="rail")
 
     # ------------------------------------------------------------------ frame
@@ -512,6 +524,52 @@ class Hall(Composer):
                 self.purlin("purlin", -run - 1.5 * d, run + 1.5 * d, cross, inner - 2.25 * d, 2.25 * d, part="wall-line purlin", storey=tag)
                 self.turn(start, quarter)
 
+    def audience_chamber(self, ht):
+        """Seat the painted ceiling on the lower great beams inside the clerestory."""
+        y = self.yt + self.beam_rise
+        depth = -self.zs[1] - self.dc
+        rows = max(4, round(2 * depth / 1.25))
+        zs = np.linspace(-depth, depth, rows + 1)
+        for left, right in zip(self.xs[1:-2], self.xs[2:-1]):
+            for z in zs:
+                self.member("ceiling_rib", left, right, y, y + .18, z - .07, z + .07, part="carrier")
+            marks = np.linspace(left, right, max(3, round((right - left) / 1.25)) + 1)
+            for front, back in zip(zs, zs[1:]):
+                for a, b in zip(marks, marks[1:]):
+                    self.member("ceiling_rib", a, a + .12, y, y + .18, front + .07, back - .07, part="divider")
+                    self.member("coffer", a, b, y + .18, y + .24, front, back)
+                    self.add("boss", ((a + b + .12) / 2, y + .14, (front + back) / 2), (.26, .08, .26))
+
+        # Three receding risers, lacquered footstool and a high-backed gilt seat.
+        u = min(1., depth / 4, self.xs[self.bays // 2 + 1] / 2.2)
+        for k in range(3):
+            w = (2.2 - .16 * k) * u
+            for j in range(8):
+                self.member("dais", -w + j*w/4, -w + (j+1)*w/4, ht + .17*k, ht + .17*(k+1),
+                            (.3*k - .6)*u, 3.6*u, step=k)
+        y = ht + .51
+        def seat(x0, x1, y0, y1, z0, z1):
+            self.member("throne", x0*u, x1*u, y+y0, y+y1, z0*u, z1*u)
+        for x in (-.8, .8):
+            for z in (1.45, 2.35):
+                seat(x-.09, x+.09, 0, .48, z-.09, z+.09)
+            seat(x-.1, x+.1, .64, 1, 1.3, 2.45)
+        seat(-1, 1, .48, .64, 1.25, 2.45)
+        seat(-1, 1, .48, 1.65, 2.45, 2.6)
+        seat(-.7, .7, 0, .18, .5, 1)
+        for j in range(-5, 6):
+            seat(j*.18-.08, j*.18+.08, 1.65, 2.05-.06*abs(j), 2.45, 2.6)
+
+    def lap_pair(self, along, cross, y, arm, reach, tier, set_id, tag):
+        """Complementary one-doukou housings at the gong/qiao crossing."""
+        d = self.dk
+        for axis, lo, hi, sign, name in (("x", -arm/2, arm/2, 1, "gong"),
+                                         ("z", -reach, reach, -1, "qiao")):
+            profile = [(lo, -d), (hi, -d), (hi, d), (d/2, d), (d/2, 0), (-d/2, 0), (-d/2, d), (lo, d)]
+            origin, line = (along, cross) if axis == "x" else (cross, along)
+            mesh = oriented_profile([(x, y + sign*h) for x, h in profile], d, axis, origin, line)
+            self.mesh("bracket_arm", mesh, tier=tier, name=name, set=set_id, storey=tag, lap=sign)
+
     def bracket_set(self, along, yp, cross, tag):
         """One pingshen bracket set facing -Z, measured in doukou."""
         d, jumps = self.dk, self.jumps
@@ -522,8 +580,11 @@ class Hall(Composer):
         for tier in range(1, jumps + 1):
             base, reach = (tier - 1) * 3.4 * d, (3 * tier + .2) * d
             arm = (9.2 if tier == 1 else 12.4) * d
-            self.add("bracket_arm", place(0, base + 3 * d, 0), (arm, 2 * d, d), tier=tier, name="gong", set=set_id, storey=tag)
-            self.add("bracket_arm", place(0, base + 3 * d, 0), (d, 2 * d, 2 * reach), tier=tier, name="qiao", set=set_id, storey=tag)
+            if tag != "main":
+                self.lap_pair(along, cross, yp + base + 3*d, arm, reach, tier, set_id, tag)
+            else:
+                self.add("bracket_arm", place(0, base + 3 * d, 0), (arm, 2 * d, d), tier=tier, name="gong", set=set_id, storey=tag)
+                self.add("bracket_arm", place(0, base + 3 * d, 0), (d, 2 * d, 2 * reach), tier=tier, name="qiao", set=set_id, storey=tag)
             for sign in (-1, 1):
                 self.add("bracket_block", place(sign * (arm / 2 - .7 * d), base + 4.7 * d, 0), (1.4 * d,) * 3,
                          tier=tier, name="shengdou", set=set_id, storey=tag)
@@ -998,6 +1059,25 @@ def rule_checks(document, form):
 
     # A double-eave hall: the lower eave runs round beneath the upper one, on a clerestory wall between them.
     if "palace" in form.name:
+        # A complete crossing needs both opposed rebates at the same station and height.
+        pairs = {}
+        for arm in by_role.get("bracket_arm", []):
+            if "lap" in arm.parameters:
+                key = (arm.parameters["set"], arm.parameters["tier"])
+                pairs.setdefault(key, []).append(arm)
+        bad = [p.id for pair in pairs.values() if len(pair) != 2 or
+               {p.parameters["lap"] for p in pair} != {-1, 1} or
+               not np.allclose(pair[0].position, pair[1].position, atol=1e-6, rtol=0) for p in pair]
+        checks.append(("dougong_laps", bool(pairs) and not bad, "Opposed housings register at every crossing.",
+                       "A dougong half-lap has lost its mate.", bad))
+        carriers = [p for p in by_role.get("ceiling_rib", []) if p.parameters.get("part") == "carrier"]
+        panels = by_role.get("coffer", [])
+        loose = [p.id for p in panels if not all(any(
+            abs(_top(c) - _bottom(p)) < 1e-5 and abs(c.position[2] - edge) < 1e-5 and
+            abs(c.position[0] - p.position[0]) <= (c.dimensions[0] - p.dimensions[0])/2 + 1e-5
+            for c in carriers) for edge in (p.position[2] - p.dimensions[2]/2, p.position[2] + p.dimensions[2]/2))]
+        checks.append(("coffer_bearings", bool(panels) and not loose, "Each ceiling panel spans two carriers.",
+                       "A ceiling panel lacks an edge bearing.", loose))
         purlins = [p for p in by_role.get("purlin", []) if p.parameters.get("part") == "eave purlin"]
         lower = [_top(p) for p in purlins if p.parameters.get("storey") == "lower"]
         upper = [_bottom(p) for p in purlins if p.parameters.get("storey") == "upper"]

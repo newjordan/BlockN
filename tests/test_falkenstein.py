@@ -1,0 +1,65 @@
+from core.architecture import BuildRequest
+from core.architecture.germancastles import SWABIA, build_document
+from core.architecture.falkenstein import intact, faults, route
+from core.architecture.grammar import Bounds
+
+
+def test_radial_battery():
+    parts = build_document(BuildRequest(product=SWABIA,seed=41,detail='concept')).placements
+    parts = [p for p in parts if p.position[2]>97]
+    assert intact(parts)
+    boxes = list(map(Bounds.of,parts))
+    assert not list(faults(boxes))
+    for tag in ('haul','ordnance','keystone'):
+        candidates = [p for p in parts if tag in p.parameters and
+                      (tag!='keystone' or p.parameters.get('falk') and p.parameters[tag])]
+        assert len(candidates)=={'haul':200,'ordnance':20,'keystone':98}[tag]
+        subset = [p for p in parts if 'haul' in p.parameters or 'ordnance' in p.parameters or p.parameters.get('keystone')]
+        for lost in candidates:
+            assert not intact(p for p in subset if p is not lost)
+    for lane in list(route())[::10]:
+        assert next(faults(boxes+[lane]),None) is not None
+
+
+def test_dynastic_chapel():
+    from core.architecture import adler
+    parts = build_document(BuildRequest(product=SWABIA,seed=41,detail='concept')).placements
+    fabric = [p for p in parts if 'adler_piece' in p.parameters or
+              p.parameters.get('adler') and p.parameters.get('keystone')]
+    assert len(fabric) == 285 and adler.intact(fabric)
+    for lost in fabric:
+        assert not adler.intact(p for p in fabric if p is not lost)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>100 and p.position[0]<26]
+    assert not list(adler.faults(boxes))
+    for lane in list(adler.routes())[:10]+list(adler.routes())[15::21]:
+        assert lane in adler.faults(boxes+[lane])
+
+
+def test_panzerhof():
+    from core.architecture import panzerhof as court
+    parts = build_document(BuildRequest(product=SWABIA,seed=41,detail='concept')).placements
+    fabric = [p for p in parts if 'panzer' in p.parameters or
+              p.parameters.get('panzer_key') and p.parameters.get('keystone')]
+    assert len(fabric) == 459 and court.intact(fabric)
+    for lost in fabric:
+        assert not court.intact(p for p in fabric if p is not lost)
+    boxes = [Bounds.of(p) for p in parts if p.position[0]>55 and p.position[2]>106]
+    errors = list(court.faults(boxes))
+    assert not errors, [(e,[b for b in boxes if b.intersects(e)][:2]) for e in errors[:5]]
+    for lane in list(court.routes())[:16]+list(court.routes())[16::11]:
+        assert lane in court.faults(boxes+[lane])
+
+
+def test_riding_school():
+    from core.architecture import reitschule as school
+    parts = build_document(BuildRequest(product=SWABIA,seed=41,detail='concept')).placements
+    fabric = [p for p in parts if 'ride' in p.parameters or
+              p.parameters.get('ride_key') and p.parameters.get('keystone')]
+    assert len(fabric) == 633 and school.intact(fabric)
+    for lost in fabric:
+        assert not school.intact(p for p in fabric if p is not lost)
+    boxes = [Bounds.of(p) for p in parts if p.position[0]>101]
+    errors = list(school.faults(boxes))
+    assert not errors, [(e,[b for b in boxes if b.intersects(e)][:2]) for e in errors[:5]]
+    for lane in list(school.routes())[::4]:
+        assert lane in school.faults(boxes+[lane])

@@ -48,8 +48,48 @@ class TestBlockNCLI(unittest.TestCase):
 
         products = payload["products"]
         product_names = [item["name"] for item in products]
-        self.assertEqual(len(products), 80)
+        self.assertEqual(len(products), 387)
         self.assertEqual(len(set(product_names)), len(products))
+        self.assertIn("roman-arcaded-nymphaeum", product_names)
+        self.assertIn("roman-semicircular-theater", product_names)
+        self.assertIn("gothic-quadripartite-vault", product_names)
+        self.assertIn("roman-compluvium-atrium", product_names)
+        self.assertIn("romanesque-wheel-window-gable", product_names)
+        self.assertIn("gothic-double-bellcote", product_names)
+        self.assertIn("pompeian-stepping-stone-street", product_names)
+        self.assertIn("gothic-vice-stair-turret", product_names)
+        self.assertIn("roman-domestic-peristyle", product_names)
+        self.assertIn("roman-opus-spicatum-pavement", product_names)
+        self.assertIn("roman-opus-tessellatum-floor", product_names)
+        self.assertIn("roman-opus-reticulatum-wall", product_names)
+        self.assertIn("roman-domed-bread-oven", product_names)
+        self.assertIn("gothic-recessed-piscina", product_names)
+        self.assertIn("medieval-castle-draw-well", product_names)
+        self.assertIn("gothic-oak-bell-frame", product_names)
+        self.assertIn("roman-schola-exedra", product_names)
+        self.assertIn("gothic-abbey-night-stair", product_names)
+        self.assertIn("medieval-portcullis-bay", product_names)
+        self.assertIn("roman-opus-sectile-floor", product_names)
+        self.assertIn("gothic-stone-choir-screen", product_names)
+        self.assertIn("roman-barrel-vaulted-drain", product_names)
+        self.assertIn("flemish-crow-stepped-gable", product_names)
+        self.assertIn("georgian-estate-orangery", product_names)
+        self.assertIn("roman-barrel-vaulted-mithraeum", product_names)
+        self.assertIn("medieval-warming-house-hearth", product_names)
+        self.assertIn("english-oak-lychgate", product_names)
+        self.assertIn("medieval-splayed-mural-gallery", product_names)
+        self.assertIn("roman-fish-salting-vats", product_names)
+        self.assertIn("roman-stepped-bath-pool", product_names)
+        self.assertIn("gothic-stepped-sedilia", product_names)
+        self.assertIn("roman-rotary-mill-court", product_names)
+        self.assertIn("roman-updraft-tile-kiln", product_names)
+        self.assertIn("roman-aqueduct-arcade", product_names)
+        self.assertIn("roman-opus-africanum-wall", product_names)
+        self.assertIn("medieval-splayed-battlement", product_names)
+        self.assertIn("gothic-stepped-portal", product_names)
+        self.assertIn("gothic-perpendicular-fan-vault", product_names)
+        self.assertIn("irish-corbelled-oratory", product_names)
+        self.assertIn("modernist-butterfly-platform", product_names)
         self.assertIn("orrery-citadel", product_names)
         self.assertIn("rainbell-palace", product_names)
         self.assertIn("rainbell-harbour", product_names)
@@ -60,6 +100,18 @@ class TestBlockNCLI(unittest.TestCase):
         self.assertIn("marble-run", product_names)
         self.assertIn("timber-house", product_names)
         self.assertIn("victorian-terrace", product_names)
+        self.assertIn("norwegian-timber-naust", product_names)
+        self.assertIn("egyptian-stepped-nilometer", product_names)
+        self.assertIn("najdi-courtyard-guesthouse", product_names)
+        self.assertIn("roman-water-distribution-castellum", product_names)
+        self.assertIn("roman-brick-columbarium", product_names)
+        self.assertIn("roman-street-tabernae", product_names)
+        self.assertIn("roman-communal-latrine", product_names)
+        self.assertIn("roman-single-bay-triumphal-arch", product_names)
+        self.assertIn("gothic-cloister-walk", product_names)
+        self.assertIn("gothic-octagonal-chapter-house", product_names)
+        self.assertIn("gothic-flying-buttress-nave", product_names)
+        self.assertIn("medieval-machicolated-curtain", product_names)
         for historic_name in (
             "norman-keep", "norman-shell-keep", "norman-castle",
             "egyptian-temple", "mesoamerican-pyramid", "japanese-pagoda",
@@ -67,8 +119,11 @@ class TestBlockNCLI(unittest.TestCase):
             "stave-church", "stave-loft", "sahelian-mosque", "inka-kancha", "khmer-temple-mountain", "swahili-courtyard-house",
             "minangkabau-rumah-gadang", "chacoan-great-house", "brutalist-civic-center",
             "brutalist-housing", "brutalist-arts-center", "brutalist-portal-field", "byzantine-church",
+            "kalinga-temple", "andalusi-mosque", "ottoman-mosque",
             "mesopotamian-ziggurat", "buddhist-stupa", "muscovite-church", "zimbabwe-enclosure", "lalibela-church",
-            "artdeco-tower", "geodesic-dome", "tibetan-palace", "mughal-tomb",
+            "artdeco-tower", "geodesic-dome", "tibetan-palace", "mughal-tomb", "railway-canopy", "brick-pump-house", "precast-market-hall", "corbelled-waystation", "marsh-boardwalk", "lattice-shade-court", "north-light-weaving-shed", "venetian-gothic-palazzo", "streamline-ferry-terminal", "new-england-saltbox", "ottoman-courtyard-han",
+            "new-orleans-shotgun", "english-tithe-barn", "bernese-timber-chalet",
+            "icelandic-turf-farm", "catalan-cooperative-cellar", "town-lattice-covered-bridge", "iban-longhouse", "masonry-coastal-lighthouse", "belfast-bowstring-hangar", "soho-cast-iron-loft", "shaker-round-stone-barn", "alsatian-timber-market-hall", "roman-courtyard-horreum", "roman-brick-insula", "romanesque-barrel-chapel", "english-hammerbeam-hall", "roman-racing-circus", "roman-stone-road-bridge", "kyoto-courtyard-machiya", "dutch-stepped-gable-canal-house", "apulian-stone-trullo", "kentish-roundel-oast", "roman-civic-basilica", "yazd-windcatcher-room", "english-staddle-granary", "byzantine-groin-vault-cistern", "japanese-azekura-storehouse", "italian-arcaded-market-loggia", "lombard-romanesque-campanile", "roman-hypocaust-bath", "tinian-slate-dovecote", "dutch-brick-polder-windmill", "galician-granite-horreo", "shirakawa-gassho-farmhouse", "shetland-dry-stone-broch", "roman-tholos-macellum",
         ):
             self.assertIn(historic_name, product_names)
 
@@ -82,8 +137,9 @@ class TestBlockNCLI(unittest.TestCase):
             {"primitive", "circulation", "envelope", "site", "plan", "classical", "structure", "spire",
              "cathedral", "marble", "timberwright", "fantasy", "castle", "egyptian", "mesoamerican", "pagoda", "persian",
              "settlement", "victorian", "chinese", "dravidian", "stave", "sahelian", "inka", "khmer", "swahili",
-             "minangkabau", "chacoan", "brutalist", "byzantine", "mesopotamian", "stupa", "muscovite", "zimbabwe",
-             "lalibela", "artdeco", "geodesic", "tibetan", "mughal"} | set(historic.ARCHITECTS),
+             "minangkabau", "chacoan", "brutalist", "byzantine", "andalusi", "ottoman", "kalinga", "mesopotamian", "stupa", "muscovite", "zimbabwe",
+             "lalibela", "artdeco", "geodesic", "tibetan", "mughal", "railway", "pumphouse", "precast", "corbel", "boardwalk", "latticecourt", "northlight", "venetian", "streamline", "saltbox", "caravanserai",
+             "shotgun", "tithebarn", "chalet", "turfhouse", "catalancellar", "coveredbridge", "iban", "lighthouse", "belfast", "castiron", "roundbarn", "alsatian", "horreum", "insula", "romanesque", "hammerhall", "circus", "romanbridge", "machiya", "canalhouse", "trullo", "oast", "basilica", "badgir", "staddle", "cistern", "azekura", "loggia", "campanile", "hypocaust", "tinos", "poldermill", "horreo", "gassho", "broch", "macellum", "naust", "nilometer", "najdi", "castellum", "columbarium", "taberna", "latrina", "triumphal", "cloister", "chapterhouse", "flyingbuttress", "machicolation", "nymphaeum", "theater", "ribvault", "atrium", "wheelwindow", "bellcote", "pompeianstreet", "visstair", "peristyle", "spicatum", "sectile", "choirscreen", "cloaca", "crowstep", "lychgate", "muralgallery", "cetaria", "natatio", "sedilia", "pistrinum", "figlina", "tessellatum", "reticulatum", "furnus", "piscina", "drawwell", "bellframe", "exedra", "nightstair", "portcullis", "prostyle", "dovecote", "markethall", "marketcross", "tholos", "lavabo", "icehouse", "orangery", "mithraeum", "warminghearth", "triforium", "windowbay", "garderobe", "aqueduct", "africanum", "battlement", "archivolt", "fanvault", "oratory", "butterfly"} | {module.ARCHITECT.id for module, _ in historic.styles().values()},
         )
 
     def test_roll_recipe_and_make_randomize_share_the_same_request(self):

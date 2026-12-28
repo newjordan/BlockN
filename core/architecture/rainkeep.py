@@ -256,7 +256,18 @@ def compose(c):
             crest = c.h * (.53 if end < 0 else .76) * c.vary(f'sentinel.{end}', .05)
             watch(c, sign * (half - 3.54), z, base, base + (5.16 if end < 0 else 7.22),
                    crest, f'watch.{sign}.{end}')
-    c.rail((-half + .32, base, back - .15), (half - .32, base, back - .15))
+    foregate = choice(c.request.parameters.get('foregate', 'none'), 'foregate', ('none', 'siege'))
+    if foregate == 'siege':
+        from .siege_gate import compose as siege_gate
+        siege_gate(c)
+    north_range = c.w >= 40 and c.d >= c.w + 5
+    if north_range:
+        from .mural import range_hall
+        range_hall(c, back, base)
+        for sign in (-1, 1):
+            c.rail((sign*11, base, back-.15), (sign*(half-.32), base, back-.15))
+    else:
+        c.rail((-half + .32, base, back - .15), (half - .32, base, back - .15))
     _rotunda(c, radius, count, base, walk, 1 if hand == 'east' else -1)
     start = len(c.placements)
     flights, steps, rise = _spiral(c, radius, count, base, walk)
@@ -264,7 +275,7 @@ def compose(c):
         c.mirror(start)
     c.bell('court', 0., 0., base, c.h, radius * .91, principal=True)
     return dict(typology='helical shell keep', drum_radius=radius, facets=count, gallery_level=walk,
-                hand=hand, flights=flights, steps_per_flight=steps, riser=rise)
+                foregate=foregate == 'siege', north_range=north_range, hand=hand, flights=flights, steps_per_flight=steps, riser=rise)
 
 
 def _plan(v):
