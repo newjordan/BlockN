@@ -1,0 +1,157 @@
+from core.architecture import BuildRequest
+from core.architecture.germancastles import BAVARIA, build_document
+from core.architecture.palas import intact, passage
+from core.architecture.grammar import Bounds
+
+
+def test_singers_hall_damage():
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    assert intact(parts)
+    for tag in ('barrel', 'palas_order'):
+        lost = next(p for p in parts if tag in p.parameters and p.parameters.get('keystone'))
+        assert not intact([p for p in parts if p is not lost])
+    boxes = [Bounds.of(p) for p in parts]
+    assert passage(boxes)
+    assert not passage(boxes + [Bounds((-25, 34, -5.5), (-23, 37, -5.3))])
+
+
+def test_throne_hall_damage():
+    from core.architecture.throne import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    assert intact(parts)
+    for tag in ('royal_vault', 'conch', 'royal_rise', 'dais', 'imperial_order', 'tessera', 'cathedra'):
+        lost = next(p.parameters[tag] for p in parts if tag in p.parameters)
+        assert not intact([p for p in parts if p.parameters.get(tag) != lost])
+    boxes = [Bounds.of(p) for p in parts]
+    assert clear(boxes)
+    for i in (10, 78, 115, 140, 180, 201, 205):
+        assert not clear(boxes + [list(route())[i]])
+
+
+def test_lake_stair_damage():
+    import numpy as np
+    import trimesh
+    from core.architecture.belvedere import intact, clear
+    from core.architecture.castleworks import vertices
+
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    assert intact(parts)
+    for tag, index in [('vice',75), ('landing',21), ('cupola',17), ('lantern_arch',6)]:
+        assert not intact([p for p in parts if p.parameters.get(tag) != index])
+
+    def triangles(p):
+        if p.block_type == 'MESH':
+            return np.asarray(vertices(p))[p.parameters['faces']]
+        return trimesh.creation.box(p.dimensions).triangles+p.position
+
+    area = Bounds((-32.5,33,-21),(-24.5,61,-8))
+    tri = np.concatenate([triangles(p) for p in parts if area.intersects(Bounds.of(p))])
+    assert clear(tri)
+    for center in [(-28.5,35,-12),(-28.5,40,-12),(-28.5,46.8,-18),(-28.5,58,-19.6)]:
+        obstacle = trimesh.creation.box((1,1,1)).triangles+center
+        assert not clear(np.concatenate([tri,obstacle]))
+
+
+def test_carriage_gate_damage():
+    from core.architecture.carriage import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    assert intact(parts)
+    for tag in ('carriage', 'processional', 'red_step', 'turn'):
+        lost = next(p for p in parts if tag in p.parameters and p.parameters.get('keystone', tag in ('red_step','turn')))
+        damaged = [p for p in parts if p.parameters.get(tag) != lost.parameters[tag]] if tag in ("turn", "red_step") else [p for p in parts if p is not lost]
+        assert not intact(damaged)
+    import numpy as np
+    from core.architecture.castleworks import vertices
+    boxes = []
+    for p in parts:
+        if p.dimensions[0] > 150:
+            for t in np.asarray(vertices(p))[p.parameters["faces"]]:
+                boxes.append(Bounds(t.min(0), t.max(0)))
+        else:
+            boxes.append(Bounds.of(p))
+    assert clear(boxes)
+    for i in (0,1,45,191):
+        assert not clear(boxes + [list(route())[i]])
+
+
+def test_venus_damage():
+    from core.architecture.grotto import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    assert intact(parts)
+    for tag in ('headwater','spill','pool','winter_ring','venus'):
+        lost = next(p for p in parts if tag in p.parameters and (tag!='venus' or p.parameters.get('keystone')))
+        assert not intact([p for p in parts if p is not lost])
+    boxes = [Bounds.of(p) for p in parts]
+    for f in route():
+        assert not [(p.id,b) for p,b in zip(parts,boxes) if f.intersects(b)], f
+        assert not clear(boxes+[f])
+    assert clear(boxes)
+
+
+def test_coachcourt_damage():
+    from core.architecture.coachcourt import intact, clear, route
+    from core.architecture.castleworks import vertices
+    import numpy as np
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if any(k.startswith('coach_') for k in p.parameters)]
+    assert intact(fabric)
+    for p in fabric:
+        q = p.parameters
+        if q.get('keystone') or q.get('coach_ring',[None])[-1]==8 or 'coach_flag' in q:
+            assert not intact([t for t in fabric if t is not p])
+    assert not intact([p for p in fabric if p.parameters.get('coach_facet')!=13])
+    boxes = []
+    for p in parts:
+        if p.role=='crag':
+            boxes.extend(Bounds(t.min(0),t.max(0)) for t in np.asarray(vertices(p))[p.parameters['faces']] if t[:,0].max()>66)
+        elif Bounds.of(p).high[0]>66:
+            boxes.append(Bounds.of(p))
+    for f in route():
+        assert not [b for b in boxes if f.intersects(b)][:2], f
+    assert clear(boxes)
+    for i in (0,1,6,33,34,46,65,-2,-1):
+        assert not clear(boxes+[list(route())[i]])
+
+
+def test_hesperides_damage():
+    from core.architecture.hesperides import intact, clear, route
+    from core.architecture.grammar import paved_below
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if any(k in p.parameters for k in
+              ('hesper','duct','hearth','citrus_step','citrus_roof'))]
+    assert intact(fabric)
+    for tag in ('duct','hearth','citrus_step','citrus_roof'):
+        value = next(p.parameters[tag] for p in fabric if tag in p.parameters)
+        assert not intact([p for p in fabric if p.parameters.get(tag)!=value])
+    for lost in fabric:
+        if lost.parameters.get('keystone'):
+            assert not intact([p for p in fabric if p is not lost])
+    boxes = [Bounds.of(p) for p in parts if p.position[1]>30 and p.position[2]>15]
+    for f in route():
+        assert paved_below(f,boxes), f
+        assert not [b for b in boxes if f.intersects(b)][:2], f
+    assert clear(boxes)
+    for i in (0,1,17,33,50,65,66,67,*range(68,76)):
+        assert not clear(boxes+[list(route())[i]])
+
+
+def test_lohengrin_damage():
+    from core.architecture.lohengrin import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if p.position[2]>43]
+    assert intact(fabric)
+    for tag in ('scene_step','stall','rake','box_seat','opera_vault','stage','scene_pipe'):
+        value = next(p.parameters[tag] for p in fabric if tag in p.parameters)
+        assert not intact([p for p in fabric if p.parameters.get(tag)!=value])
+    for p in fabric:
+        if p.parameters.get('opera') and p.parameters.get('keystone'):
+            assert not intact([q for q in fabric if q is not p])
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>36 and p.position[1]>26]
+    assert clear(boxes)
+    paths = list(route())
+    for i in (0,1,15,30,31,32,33,34,35,36,48,67,68,71,72,84,103,104):
+        assert not clear(boxes+[paths[i]])
+    for i in (5,19,46,82):
+        foot = paths[i]
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])

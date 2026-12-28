@@ -152,3 +152,35 @@ Set dressing that Minecraft keeps as block entities and entities (`blockdress`):
 - The export's entities and block entity data have not been loaded in a running game; Chunky loads the blocks.
 - Rival pictures use shader packs and weather; ours use Chunky's plain sun and sky.
 - Stairs for bodies that step less than 0.5 m.
+
+## Regional street styles
+
+- **`aegean-cottage`** builds a whitewashed island house with deep blue window
+  trim, a parapeted flat roof and an outdoor masonry stair to the terrace.
+- **`japanese-minka`** builds a raised timber house on stone pads, with a street
+  veranda, glazed bays between timber posts, and deep blue-green tiled eaves.
+
+- **`dutch-canal-house`** builds a narrow three-storey brick house with stacked
+  sash windows, a neck gable and an attic loading hoist.
+- **`persian-court-house`** builds a flat-roofed sandstone compound with an
+  open court, a glazed reflecting pool, an iwan and a vented wind tower.
+
+These are stylized block builds, not historical reconstructions. Seeds vary
+footprints without changing the defining features. Export a single building or
+use the same architect to populate a town's street frontage:
+
+```sh
+blockn voxels aegean-cottage --blocks --seed 3 --out builds/island-house
+blockn voxels japanese-minka --blocks --seed 3 --out builds/minka
+blockn voxels dutch-canal-house --blocks --seed 3 --out builds/canal-house
+blockn voxels persian-court-house --blocks --seed 3 --out builds/court-house
+blockn voxels town --blocks --street-style dutch-golden-age --seed 3 --out builds/dutch-town
+blockn voxels town --blocks --street-style persian --seed 3 --out builds/persian-town
+blockn voxels town --blocks --street-style aegean --seed 3 --out builds/island-town
+blockn voxels town --blocks --street-style japanese-minka --seed 3 --out builds/minka-town
+```
+
+Use `--climate warm`, `--climate temperate` or `--climate dry` instead of `--street-style` to
+select from the matching traditions by seed. The block manifest records the
+selected town street style. With neither option, the existing default seed
+rotation is unchanged. A street style changes the houses, not the castle.

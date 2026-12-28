@@ -110,6 +110,7 @@ COVERINGS: Dict[str, Dict[str, Any]] = {
 # Which covering a Minecraft roof block reads as. Checked by prefix, longest
 # first, so ``dark_oak`` wins over ``oak``.
 BLOCK_COVERING: Dict[str, str] = {
+    "dark_prismarine": "east-asian-tile",
     "hay_block": "thatch", "dried_kelp_block": "thatch", "deepslate_tile": "slate", "deepslate_brick": "slate",
     "polished_deepslate": "slate", "cobbled_deepslate": "stone-slate", "blackstone": "slate",
     "polished_blackstone": "slate", "stone_brick": "stone-slate", "cobblestone": "stone-slate",
@@ -169,6 +170,7 @@ COMPOSITION: Dict[str, Dict[str, Any]] = {
 # What a building is for, and how that shapes its plan. Sizes are footprint
 # (frontage, depth) and storeys, in blocks.
 PURPOSES: Dict[str, Dict[str, Any]] = {
+    "minka": {"footprint": ((7, 9), (8, 11)), "storeys": (1, 1), "chimney": False},
     "cottage": {"footprint": ((5, 8), (7, 10)), "storeys": (1, 2), "rooms": "one or two rooms and a loft",
                 "door": "long side or gable", "chimney": True},
     "longhouse": {"footprint": ((5, 7), (14, 30)), "storeys": (1, 1), "rooms": "people and animals under one roof",
@@ -312,8 +314,8 @@ TRADITIONS: Dict[str, Tradition] = {t.key: t for t in [
               {"window-ratio": (0.10, 0.30)}, ["iwans on the court", "wind catchers", "domes"],
               climate="dry", mesh_mode="persian"),
     Tradition("japanese-minka", "Japanese minka and machiya", "Japan", "1600-1900", ["post-and-beam"],
-              ["east-asian-tile", "thatch"], ["cottage", "row-house", "merchant-house"],
-              {"frame": "dark_oak_log", "screen": "white_concrete", "roof": "deepslate_tile"},
+              ["east-asian-tile", "thatch"], ["minka", "cottage", "row-house", "merchant-house"],
+              {"frame": "dark_oak_log", "screen": "white_concrete", "roof": "dark_prismarine"},
               {"window-ratio": (0.30, 0.70)},
               ["deep eaves", "lattice screens", "raised floor", "hip-and-gable roof"], mesh_mode="pagoda"),
     Tradition("georgian", "Georgian", "Britain and colonies", "1714-1830", ["brick", "ashlar"],

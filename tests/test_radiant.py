@@ -1,0 +1,194 @@
+import numpy as np
+from core.architecture.cathedral import ARCHITECT, BuildDocument, BuildRequest, Cathedral
+from core.architecture.compiler import compile_document
+from core.architecture.radiant import entrances
+from scripts.chevet_plates import passage
+
+
+def bonded(chain):
+    return all((np.linalg.norm(a.vertices[:,None]-b.vertices,axis=2).min(axis=1)<1e-5).sum() >= 4
+               for a,b in zip(chain,chain[1:]))
+
+
+def test_chapel_beds_and_access():
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'chapels':True}))
+    c.foundation()
+    c.apse()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = [b.mesh.bounds for b in blocks]
+    assert passage(boxes) and entrances(c,boxes)
+    assert not entrances(c, boxes+[np.array([[-.5,.45,29],[.5,2,30]])])
+    for bay in (1,3,5):
+        parts = [b for b in blocks if b.parameters.get('register')=='radiant' and b.parameters['bay']==bay]
+        assert all(b.mesh.is_volume for b in parts)
+        arch = [b.mesh for b in parts if b.parameters.get('unit') in ('key','wedge')]
+        assert len(arch)==15 and bonded(arch) and not bonded(arch[:7]+arch[8:])
+        for i in (1,4,6,9,11,14):
+            rib = [b.mesh for b in parts if b.parameters.get('sector')==i]
+            assert len(rib)==8 and bonded(rib) and not bonded(rib[:4]+rib[5:])
+
+
+def test_star_of_the_sea():
+    from core.architecture.lady_chapel import faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'lady_chapel':True}))
+    c.foundation()
+    c.apse()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(boxes))
+    assert passage(boxes) and entrances(c,boxes)
+    rings = {}
+    for block in blocks:
+        if 'marian' in block.parameters:
+            level,j,i = block.parameters['marian']
+            assert block.mesh.is_volume
+            rings.setdefault((level,j),[]).append(block.mesh)
+    assert len(rings)==62
+    for chain in rings.values():
+        mid = len(chain)//2
+        assert bonded(chain) and not bonded(chain[:mid]+chain[mid+1:])
+    for s in (-1,1):
+        for i in (0,12,24):
+            assert list(faults(boxes[[b.parameters.get('confessio')!=(s,i) for b in blocks]]))
+    for x,u,y in [(0,-3,1),(3.45,7,1),(-5.85,9,1),(0,19.45,1),(0,21.85,1),
+                  (8.5,5,-.5),(-8.5,11,-4),(0,11.6,-4)]:
+        p = np.array([x,y+.45,33.992+u])
+        assert list(faults([*boxes,[p-.2,p+.2]]))
+
+
+def test_compass_lodge():
+    from core.architecture.masons_lodge import X, Z, faults, lodge
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'masons_lodge':True}))
+    c.foundation()
+    lodge(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(boxes))
+    rings = {}
+    for b in blocks:
+        if 'lodge_ring' in b.parameters:
+            assert b.mesh.is_volume
+            rings.setdefault(b.parameters['lodge_ring'],[]).append(b.mesh)
+    assert len(rings)==92
+    for chain in rings.values():
+        mid = len(chain)//2
+        assert bonded(chain) and not bonded(chain[:mid]+chain[mid+1:])
+    for part in [('step',0),('step',18),('step',35),'landing','spine','flags','yard','link']:
+        assert list(faults(boxes[[b.parameters.get('lodge')!=part for b in blocks]]))
+    for u,y,v in [(0,1,2),(-4,1,6),(4,1,18),(0,4,2),(0,6.7,2),(0,11,2),
+                  (-4.5,8,1),(0,8,8),(-4.5,4.4,-7.25)]:
+        p = np.array([X+u,y,Z+v])
+        assert list(faults([*boxes,[p-.12,p+.12]]))
+
+
+def test_lucerna():
+    from core.architecture.lucerna import faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'great_lantern':True}))
+    c.foundation()
+    c.transept()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(boxes,c.cross))
+    for i in range(1,8,2):
+        chain = [b.mesh for b in blocks if b.parameters.get('squinch',(-1,))[0]==i]
+        assert len(chain)==17 and all(m.is_volume for m in chain) and bonded(chain)
+        assert not bonded(chain[:8]+chain[9:])
+    for part in [('rise',0),('rise',63),('rise',159),('landing',0),('landing',9),'walk','return']:
+        assert next(faults(boxes[[b.parameters.get('lucerna')!=part for b in blocks]],c.cross),None)
+    for x,y,z in [(0,1,7),(10,1,-1),(6.2,1,2),(9,5,.8),(4,31,.6),(-2.9,31,0),
+                  (0,31,2.9),(0,22,0),(0,30,0),(0,46,0)]:
+        p = np.array([x,y,c.cross+z])
+        assert next(faults([*boxes,[p-.2,p+.2]],c.cross),None)
+
+
+def test_cantoria():
+    from core.architecture.cantoria import WEST, faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'cantoria':True}))
+    c.foundation()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(boxes))
+    chains = {}
+    for b in blocks:
+        if 'galilee_key' in b.parameters:
+            chains.setdefault(b.parameters['galilee_key'][:3],[]).append(b.mesh)
+    assert len(chains)==64
+    for chain in chains.values():
+        assert len(chain)==21 and bonded(chain) and all(m.is_volume for m in chain)
+        assert not bonded(chain[:10]+chain[11:])
+    for part in ['choir','landing',('rank',1,1),('rise',-1,0),('rise',1,19),('rise',1,37)]:
+        assert next(faults(boxes[[b.parameters.get('cantoria')!=part for b in blocks]]),None)
+    for x,y,v in [(3,1,5),(-3,1,8),(0,1,17),(-7.5,4,9),(7.5,8,2),(0,8,12),(0,17.56,.2)]:
+        p = np.array([x,y,WEST+v])
+        assert next(faults([*boxes,[p-.2,p+.2]]),None)
+
+
+def test_aureole():
+    from core.architecture.aureole import faults, X
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'treasury':True}))
+    c.foundation()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    boxes = np.array([b.mesh.bounds for b in blocks])
+    assert not list(faults(boxes,c.cross))
+    for i in range(12):
+        chain = [b.mesh for b in blocks if b.parameters.get('galilee_key',(0,0,-1))[2]==i]
+        assert len(chain)==21 and bonded(chain) and all(m.is_volume for m in chain)
+        assert not bonded(chain[:10]+chain[11:])
+    for part in [('balcony',-1),('balcony',1),('rise',1,0),('rise',-1,12),('rise',1,24),'court']:
+        assert next(faults(boxes[[b.parameters.get('treasury')!=part for b in blocks]],c.cross),None)
+    for u,y,v in [(0,1,0),(24,1,0),(26,1,1),(27,1,1.5),(30,1,4),(32,1,-4),(34,1,0),
+                  (-2,1,3),(2,2,-4.5),(7,5,4.5),(18,6,4.4),(20,6,-4.4)]:
+        p = np.array([X+u,y,c.cross+v])
+        assert next(faults([*boxes,[p-.2,p+.2]],c.cross),None)
+
+
+def test_chasuble():
+    from core.architecture.chasuble import X, faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'sacristy':True}))
+    c.foundation()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    parts = [b.parameters.get('chasuble') for b in blocks]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(tri,c.cross))
+    for i in range(5):
+        fan = [b.mesh for b,p in zip(blocks,parts) if p==('fan',i)]
+        assert len(fan)==40 and all(m.is_volume for m in fan)
+        for l in range(4):
+            chain = fan[l::4]
+            assert bonded(chain) and not bonded(chain[:5]+chain[6:])
+    path = list(route())
+    for j in range(1,33):
+        slabs = [b.mesh for b,p in zip(blocks,parts) if p==('rise',j)]
+        assert len(slabs)==3 and bonded(slabs) and not bonded(slabs[::2])
+        assert all(m.is_volume for m in slabs)
+    for part in ('court','library','bridge',('rise',1),('rise',16),('rise',32)):
+        damaged = np.concatenate([b.mesh.triangles for b,p in zip(blocks,parts) if p!=part])
+        assert next(faults(damaged,c.cross),None),part
+    for x,v,y in path[::24]+path[-3:]:
+        obstruction = box(extents=[.25,.5,.25]).apply_translation([X+x,y+1,c.cross+v])
+        assert next(faults(np.concatenate([tri,obstruction.triangles]),c.cross),None)
+
+
+def test_requiem():
+    from core.architecture.requiem import X, faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'ossuary':True}))
+    c.foundation()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings = {}
+    for b in blocks:
+        if key := b.parameters.get('galilee_key'):
+            rings.setdefault(key[:3],[]).append(b.mesh)
+    assert len(rings)==96
+    for chain in rings.values():
+        assert len(chain)==21 and bonded(chain) and all(m.is_volume for m in chain)
+        assert not bonded(chain[:10]+chain[11:])
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(tri,c.cross))
+    for part in ('chantry',('deck',27),('walk',1),('landing',-1),('step',1,0),('step',-1,12),('step',1,24)):
+        damaged = np.concatenate([b.mesh.triangles for b in blocks if b.parameters.get('requiem')!=part])
+        assert next(faults(damaged,c.cross),None),part
+    for x,v,y in list(route())[::50]:
+        obstruction = box(extents=[.25,.5,.25]).apply_translation([X+x,y+1,c.cross+v])
+        assert next(faults(np.concatenate([tri,obstruction.triangles]),c.cross),None)

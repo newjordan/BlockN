@@ -826,7 +826,27 @@ def compose(c):
             (23.2, -13.6),
             (13.0, -16.8),
         ]
+        from .vorwerk import bridgehead
+        bridgehead(c, X, Y, N, coursed_segment)
+        from .salient import battery
+        battery(c, X, Y, N, coursed_segment)
+        from .falkenstein import bastion
+        bastion(c, X, Y, N, coursed_segment)
+        from .adler import cliff_chapel
+        cliff_chapel(c, X, Y, N, pitched_roof)
+        from .panzerhof import armoury
+        armoury(c, X, Y, N, pitched_roof)
+        from .reitschule import riding_school
+        riding_school(c, X, Y, N, pitched_roof)
+        from .brueckenkapelle import chapel
+        chapel(c, X, Y, N, pitched_roof)
+        from .royal_library import library
+        library(c, X, Y, N, pitched_roof)
         for k in range(5):
+            if k == 2:
+                for a, b in ((vorwerk_poly[2], (15, -24.57)), ((19, -25.25), vorwerk_poly[3])):
+                    coursed_segment('curtain', a, b, 8.8, 15.6, crenel=True)
+                continue
             coursed_segment('curtain', vorwerk_poly[k], vorwerk_poly[k + 1], 8.8, 15.6,
                             thick=0.52, crenel=True, merlon_h=0.72)
         with palette(terrace=PAVING_BASTION):

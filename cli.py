@@ -134,9 +134,18 @@ def _handle_block_voxels(args: argparse.Namespace) -> int:
     if args.product in ("town", "castle-town"):
         from core.architecture.blocktown import load_heights, town, town_walk
 
+        if args.street_style:
+            from core.architecture.blockstyles import SUB_ARCHITECTS
+
+            styles = sorted({tradition for tradition, _ in SUB_ARCHITECTS})
+            if args.street_style not in styles:
+                raise ValueError(f"unknown street style '{args.street_style}'; choose from {', '.join(styles)}")
         heights = load_heights(args.heightmap) if args.heightmap else None
-        built = town(profile, args.seed, heights=heights, terrain=args.terrain)
+        built = town(profile, args.seed, heights=heights, terrain=args.terrain,
+                     street_style=args.street_style, climate=args.climate)
     else:
+        if args.street_style or args.climate:
+            raise ValueError("--street-style and --climate require the town product")
         built = build_blocks(args.product, profile, args.seed)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -153,6 +162,7 @@ def _handle_block_voxels(args: argparse.Namespace) -> int:
     manifest["walk"] = result.summary()
     if town_report is not None:
         manifest["town"] = {k: v for k, v in town_report.items() if k != "summary"}
+        manifest["town"]["street_style"] = built.town["street_style"]
         manifest["town"]["counts"] = built.town["counts"]
         manifest["town"]["streets"] = built.town["streets"]
     manifest["measured_ports"] = result.ports
@@ -193,6 +203,8 @@ def _handle_voxels(args: argparse.Namespace) -> int:
     if getattr(args, "blocks", False):
         return _handle_block_voxels(args)
 
+    if args.street_style or args.climate:
+        raise ValueError("--street-style and --climate require --blocks")
     request = _request_from_args(args)
     if request.profile is None:
         request.profile = "human"
@@ -731,6 +743,9 @@ def build_parser() -> argparse.ArgumentParser:
     voxels.add_argument("--render", action="store_true", help="With --blocks, also write a picture of the build")
     voxels.add_argument("--terrain", default="hill", choices=("hill", "slope", "valley", "valley-wall"),
                         help="With --blocks and the town product: the sample ground when no --heightmap is given")
+    voxels.add_argument("--street-style", help="With --blocks town: select a street tradition (e.g. aegean)")
+    voxels.add_argument("--climate", choices=("temperate", "cold", "warm", "dry"),
+                        help="With --blocks town: choose a street tradition by climate and seed")
     voxels.add_argument("--heightmap", default=None,
                         help="With --blocks and the town product: a .npy or .json 2-D array of ground heights in "
                              "blocks, indexed [x][z], to fit the town to")

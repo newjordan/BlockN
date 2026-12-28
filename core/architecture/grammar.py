@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from itertools import pairwise
 import math
 
 from .schema import Placement
@@ -61,9 +62,108 @@ def paved_below(foot: Bounds, surfaces: Iterable[Bounds]) -> bool:
     return True
 
 
+def contact_profile(
+    panel: Bounds, beds: Iterable[Bounds], *, axis: int = 2,
+) -> tuple[tuple[float, float, float], ...]:
+    """Width of underside contact along a rectangular panel, including voids.
+
+    Each row gives world start, stop and combined width across that station
+    interval. Clip to the panel, merging overlaps but not bridging plan gaps.
+    Only the vertical joint uses TOL. Integrate for area; check end_bearings
+    separately, since continuous fill is not two independent end supports.
+    """
+    if axis not in (0, 2):
+        raise ValueError('Expected a horizontal span')
+    def validate(box):
+        if not all(math.isfinite(a) and math.isfinite(b) and a < b
+                   for a, b in zip(box.low, box.high)):
+            raise ValueError('Expected finite solid boxes')
+
+    validate(panel)
+    across = 2-axis
+    edges = {panel.low[axis], panel.high[axis]}
+    patches = []
+    for box in beds:
+        validate(box)
+        if abs(box.high[1]-panel.low[1]) > TOL:
+            continue
+        a, b = max(panel.low[axis], box.low[axis]), min(panel.high[axis], box.high[axis])
+        x, y = max(panel.low[across], box.low[across]), min(panel.high[across], box.high[across])
+        if a < b and x < y:
+            patches.append((x, y, a, b))
+            edges.update((a, b))
+    patches.sort()
+    rows = []
+    for start, stop in pairwise(sorted(edges)):
+        cursor = panel.low[across]
+        width = 0.
+        for left, right, a, b in patches:
+            if a <= start and stop <= b and right > cursor:
+                width += right-max(cursor, left)
+                cursor = right
+        rows.append((start, stop, width))
+    return tuple(rows)
+
+
+def end_bearings(panel: Bounds, beds: Iterable[Bounds], *, zone: float, seat: float,
+                 axis: int = 2) -> tuple[bool, bool]:
+    """Full-width solid contact within each end zone of a box spanning X or Z.
+
+    Each end must bear on one transverse member on its own side of midspan.
+    Two coincident supports or one continuous fill cannot count as both ends.
+    """
+    if axis not in (0, 2) or not 0 < seat <= zone <= panel.span(axis)/2:
+        raise ValueError('Expected disjoint end zones along a horizontal span')
+    across = 2-axis
+    start, end = panel.low[axis], panel.high[axis]
+    middle = (start+end)/2
+    near = far = False
+    for bed in beds:
+        if (abs(bed.high[1]-panel.low[1]) > TOL or bed.low[across] > panel.low[across]+TOL
+                or bed.high[across] < panel.high[across]-TOL):
+            continue
+        a, b = bed.low[axis], bed.high[axis]
+        if b <= middle and min(start+zone, b)-max(start, a) >= seat-TOL:
+            near = True
+        if a >= middle and min(end, b)-max(end-zone, a) >= seat-TOL:
+            far = True
+        if near and far:
+            break
+    return near, far
+
+
 def obstructing_members(void: Bounds, members: Iterable[Placement]) -> set[str]:
     """Boundary contact is allowed; positive-volume intrusion is not."""
     return {p.id for p in members if void.intersects(Bounds.of(p))}
+
+
+def flush_frame_defects(members: Iterable[Placement], head: Bounds, *,
+                        jamb_widths: tuple[float, float], base_levels: tuple[float, float]) -> list[str]:
+    """Check one solid head butted between two posts in an XY wall.
+
+    Each jamb runs from its own base at least to the head top. Both joints
+    must be flush through the wall depth; this is not a bearing calculation.
+    """
+    x0, y0, z0 = head.low
+    x1, y1, z1 = head.high
+    sections = []
+    for p in members:
+        if p.block_type != 'CUBE':
+            continue  # a mesh envelope is not proof of solid contact
+        box = Bounds.of(p)
+        if abs(box.low[2]-z0) <= TOL and abs(box.high[2]-z1) <= TOL:
+            sections.append(box)
+
+    def count(left, right, base, *, post):
+        return sum(abs(box.low[0]-left) <= TOL and abs(box.high[0]-right) <= TOL
+                   and abs(box.low[1]-base) <= TOL
+                   and (box.high[1] >= y1-TOL if post else abs(box.high[1]-y1) <= TOL)
+                   for box in sections)
+
+    counts = {'head': count(x0, x1, y0, post=False),
+              'left jamb': count(x0-jamb_widths[0], x0, base_levels[0], post=True),
+              'right jamb': count(x1, x1+jamb_widths[1], base_levels[1], post=True)}
+    return [name for name, n in counts.items() if n != 1]
 
 
 @dataclass(frozen=True)

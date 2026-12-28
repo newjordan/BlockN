@@ -22,9 +22,11 @@ import math
 import sys
 
 import numpy as np
+import trimesh
 
 from .historic import TAU, Composer, Form, clamp, extent, hull, oriented_profile, unmirrored
 from .schema import ArchitectInfo
+from .kigumi import block, solid, _U, _V, _W
 
 ARCHITECT = ArchitectInfo("stave", "1.0.0", "Nordic Stave Architect")
 STYLE = "nordic-stave"
@@ -371,6 +373,7 @@ class StaveBuilder(Composer):
                            construction="stave dwarf plank", face="west")
             # Carved portal jambs and lintel framing the entrance.
             for sx in (-1, 1):
+                self._interlace(sx*portal_hw, y_floor+.04, y_eave-.43, z0-.08)
                 self.member("portal_frame", sx * portal_hw - 0.14, sx * portal_hw + 0.14,
                             y_floor, y_eave - 0.18, z0 - 0.08, z0 + wt + 0.08,
                             construction="carved oak portal jamb")
@@ -429,6 +432,56 @@ class StaveBuilder(Composer):
         return slope
 
     # ----------------------------------------------------------- stave church
+    def _roof_scissors(self, run, mast, eave, ridge, stations):
+        """Opposed blades from mast heads to the far quarter purlins.
+
+        Each blade is an extruded annulus: shear its outside rectangle to
+        pitch, leaving the central square drift hole plumb in both cheeks.
+        """
+        reach = .41 * mast
+        seat = ridge - (ridge-eave)*reach/run - .16
+        for side in (-1, 1):
+            x = side * reach
+            self.member('head_plate', x-.09, x+.09, seat-.22, seat,
+                        stations[0], stations[-1], construction='quarter purlin')
+        low, high = eave+.32, seat-.22
+        centre = low + (high-low)*mast/(mast+reach) - .13
+        for j, z in enumerate(stations[1:-1], 1):
+            for sign in (-1, 1):
+                a, b = -sign*mast, sign*reach
+                outside = [(a, low-.26), (b, high-.26), (b, high), (a, low)]
+                bore = [(sign*x, centre+y) for x, y in
+                        ((-.035,-.035), (.035,-.035), (.035,.035), (-.035,.035))]
+                self.mesh('scissor_brace', _pierced(outside,bore,z,sign*.15),
+                          construction='pierced roof blade', bent=j)
+            self.member('scissor_brace', -.035,.035,centre-.035,centre+.035,z-.21,z+.21,
+                        construction='square oak drift', bent=j)
+
+    def _interlace(self, x, bottom, top, z):
+        """Paired serpentine reliefs; interrupt the lower strand at alternating crossings."""
+        for strand in (-1, 1):
+            for i in range(48):
+                crossing = (i+4)//8
+                if i%8 in (0,7) and strand == (-1)**crossing:
+                    continue
+                def edge(k):
+                    return (x+strand*.092*math.sin(math.pi*k/8), bottom+(top-bottom)*k/48)
+                self.mesh('portal_frame', hull([(u+dx,v,w) for u,v in (edge(i),edge(i+1))
+                          for dx in (-.019,.019) for w in (z-.037,z)]), construction='serpent braid')
+
+    def _walk(self, outer, inner, front, west, back, floor):
+        """Short radial boards bearing on the outer and aisle sill rings."""
+        for lo, hi, side in ((-outer,outer,0), (west+.14,back-.23,-1), (west+.14,back-.23,1)):
+            count = math.ceil((hi-lo)/.19)
+            for i in range(count):
+                a,b = [lo+(hi-lo)*k/count for k in (i,i+1)]
+                x0,x1,z0,z1 = (a,b,front+.23,west-.14)
+                if side:
+                    x0,x1 = sorted((side*(inner+.14),side*(outer-.23)))
+                    z0,z1 = a,b
+                self.member('gallery_floor', x0,x1,floor-.12,floor,z0,z1,
+                            construction='svalgang decking', bank=side)
+
     def compose_church(self):
         self.ratio(self.h / self.w, "height/width", 0.85, 2.2)
         self.ratio(self.d / self.w, "depth/width", 1.1, 2.2)
@@ -533,6 +586,7 @@ class StaveBuilder(Composer):
         bays_x = max(3, int(round(2 * sval_hx / 2.2)))
         bays_z = max(3, int(round((z_choir0 - z_sval0) / 2.2)))
         self.svalgang_arcade(-sval_hx, sval_hx, z_sval0, z_choir0, y_floor, y_gal_eave, bays_x, bays_z)
+        self._walk(sval_hx, aisle_hx, z_sval0, aisle_z0, z_choir0, y_floor)
         gal_roof_slope = self.lean_to_roofs(
             "gallery_roof", sval_hx, aisle_hx, z_sval0, z_choir0, aisle_z0,
             y_gal_eave, y_gal_top, thick=0.22, over=over_gal, wrap_west=True, tier="gallery")
@@ -541,12 +595,31 @@ class StaveBuilder(Composer):
         aisle_roof_slope = None
         if borgund:
             wt = 0.24
-            self.plank_run("aisle_plank", "z", aisle_z0, aisle_z1, -aisle_hx + wt / 2, wt, y_floor, y_aisle_eave,
-                           construction="vertical stave plank", face="left")
-            self.plank_run("aisle_plank", "z", aisle_z0, aisle_z1, aisle_hx - wt / 2, wt, y_floor, y_aisle_eave,
-                           construction="vertical stave plank", face="right")
-            self.plank_run("aisle_plank", "x", -aisle_hx, aisle_hx, aisle_z0 + wt / 2, wt, y_floor, y_aisle_eave,
-                           construction="vertical stave plank", face="west")
+            # Return the covered walk through two side openings behind the last mast pair.
+            start, end = nave_z1+.15, aisle_z1-.36
+            for side in (-1,1):
+                for a,b,h in ((aisle_z0,start,y_floor), (start,end,y_floor+2.2), (end,aisle_z1,y_floor)):
+                    self.plank_run('aisle_plank', 'z', a,b,side*(aisle_hx-wt/2),wt,h,y_aisle_eave,
+                                   construction='vertical stave plank', face='left' if side<0 else 'right')
+            n = math.ceil((aisle_hx-.14)*2/.19)
+            edges = np.linspace(-aisle_hx+.14, aisle_hx-.14, n+1)
+            for a,b in zip(edges,edges[1:]):
+                self.member('gallery_floor', a,b,y_floor-.12,y_floor,start,aisle_z1-.14,
+                            construction='svalgang decking', bank=2)
+            run = aisle_z1-nave_z1
+            rise = min(y_aisle_top-y_aisle_eave, 1.45*run)
+            low = y_aisle_top+.24-rise
+            self.roof_plane('aisle_roof', [(x,y,z) for x,y,z in (
+                (-nave_hx+.1, low, aisle_z1), (nave_hx-.1, low, aisle_z1),
+                (nave_hx-.1, low+rise, nave_z1), (-nave_hx+.1, low+rise, nave_z1))],
+                thickness=.24/math.hypot(1,rise/run), course=self.COURSE[self.detail],
+                piece=self.PIECE[self.detail], rafter='rafter', spacing=.72, section=(.13,.16),
+                construction='tarred wood shingles', roof_tier='aisle', side='east')
+            for a,b in ((-aisle_hx,-.72),(.72,aisle_hx)):
+                self.plank_run("aisle_plank", "x", a,b,aisle_z0+wt/2,wt,y_floor,y_aisle_eave,
+                               construction="vertical stave plank", face="west")
+            self.plank_run("aisle_plank", "x", -.72,.72,aisle_z0+wt/2,wt,min(y_floor+2.35,y_gal_eave-.1),y_aisle_eave,
+                           construction="overdoor", face="west")
             self.plank_run("aisle_plank", "x", -aisle_hx, aisle_hx, aisle_z1 - wt / 2, wt, y_floor, y_aisle_eave,
                            construction="vertical stave plank", face="east")
             # Aisle corner staves & wall plates.
@@ -561,6 +634,8 @@ class StaveBuilder(Composer):
                 y_aisle_eave, y_aisle_top, thick=0.24, over=0.30, wrap_west=True, tier="aisle")
 
         # 5. Tall central nave: staves, clerestory walls, wall plates, scissor braces & steep gable roof.
+        self._roof_scissors(nave_run, nave_hx-.14, y_nave_eave, y_nave_ridge,
+                            np.linspace(nave_z0,nave_z1,bays+1))
         stave_r = clamp(0.032 * self.w, 0.18, 0.30)
         for j in range(bays + 1):
             pz = nave_z0 + (nave_z1 - nave_z0) * j / bays
@@ -577,8 +652,15 @@ class StaveBuilder(Composer):
                        construction="vertical stave clerestory plank", face="left")
         self.plank_run("nave_plank", "z", nave_z0, nave_z1, nave_hx - wt / 2, wt, y_wall_bot, y_nave_eave,
                        construction="vertical stave clerestory plank", face="right")
-        self.plank_run("nave_plank", "x", -nave_hx, nave_hx, nave_z0 + wt / 2, wt, y_wall_bot, y_nave_eave,
-                       construction="vertical stave clerestory plank", face="west")
+        if borgund:
+            self.plank_run("nave_plank", "x", -nave_hx, nave_hx, nave_z0 + wt / 2, wt, y_wall_bot, y_nave_eave,
+                           construction="vertical stave clerestory plank", face="west")
+        else:
+            for a,b in ((-nave_hx,-.72),(.72,nave_hx)):
+                self.plank_run("nave_plank", "x", a,b,nave_z0+wt/2,wt,y_floor,y_nave_eave,
+                               construction="vertical stave plank", face="west")
+            self.plank_run("nave_plank", "x", -.72,.72,nave_z0+wt/2,wt,min(y_floor+2.35,y_gal_eave-.1),y_nave_eave,
+                           construction="overdoor", face="west")
         self.plank_run("nave_plank", "x", -nave_hx, nave_hx, nave_z1 - wt / 2, wt, y_wall_bot, y_nave_eave,
                        construction="vertical stave clerestory plank", face="east")
         for sx in (-1, 1):
@@ -1040,3 +1122,122 @@ StaveBuilder.module = sys.modules[__name__]
 
 def build_document(request):
     return StaveBuilder(request).compose()
+
+
+# Independent full-scale cut list; the document products above retain their controls.
+
+
+def _pierced(outside, bore, z, depth):
+    vertices = [(x,y,w) for w in (z,z+depth) for x,y in outside+bore]
+    faces = []
+    for i in range(4):
+        k = (i+1)%4
+        for u,v,w,t in ((i,i+4,k+4,k), (i+8,k+8,k+12,i+12),
+                        (i,k,k+8,i+8), (i+4,i+12,k+12,k+4)):
+            faces.extend([(u,v,w), (u,w,t)])
+    return trimesh.Trimesh(vertices, faces, process=False)
+
+
+def _round_stock(a, b, radius):
+    return trimesh.creation.cylinder(radius, segment=[a, b], sections=16)
+
+
+def stave_frame(z):
+    """Opposed scissor blades on adjacent cheeks, pinned through both."""
+    for s in (-1, 1):
+        for x, head, r in [(5, 14, .43), (9, 7, .32), (12, 3.5, .22)]:
+            p = s*x
+            yield 'pad', block(p-r-.2,p+r+.2,0,.4,z-r-.2,z+r+.2)
+            yield 'mast', _round_stock((p,.4,z),(p,head,z),r)
+            for h in (.4, head-.23):
+                yield 'torus', _round_stock((p,h,z),(p,h+.23,z),r+.085)
+        # Blades finish against the opposite principal at x=2, y=19.
+        h = 13+4.6*6/6.6
+        outside = [(-4.6*s,12.775),(2*s,18.775),(2*s,19.225),(-4.6*s,13.225)]
+        bore = [(s*u,h+v) for u,v in [(-.07,-.07),(.07,-.07),(.07,.07),(-.07,.07)]]
+        yield 'scissor', _pierced(outside,bore,z,s*.24)
+        yield 'knee', _round_stock((s*5,10.6,z),(s*3,14.45,z),.19)
+    yield 'pin', block(-.07,.07,h-.07,h+.07,z-.36,z+.36)
+    yield 'collar', block(-1.55,1.55,19.7,20.05,z-.16,z+.16)
+
+
+# start, eave, intercept, pitch, courses
+_CASCADES = ((0,5.6,22,1.5,27),(5,9.6,16.5,1,17),(9,12.6,16,1,13))
+
+
+def stave_roofs():
+    for s in (-1,1):
+        for a,b,h,p,n in _CASCADES:
+            def cut(u,v,l,r,lift,d):
+                x = u+(v-u)*_U
+                return solid(np.column_stack((x,h-p*x+lift+d*_V,l+(r-l)*_W))).apply_scale([s,1,1])
+            for i in range(-18,19):
+                yield 'principal', cut(a,b,i-.13,i+.13,0,.34)
+            for j in range(n):
+                u,v = a+j*(b-a)/n,a+(j+1)*(b-a)/n
+                yield 'sarking', cut(u,v,-19,19,.34,.11)
+                for k in range(95+j%2):
+                    l = -19+.4*k-.2*(j%2)
+                    yield ('tar','pine','pitch')[(j*3+k*7+k//4+j//2)%3], cut(
+                        u,v,max(-19,l),min(19,l+.4),.45,.055+.065*_U)
+        for z in (-19,19):
+            # Verge boards with a scalloped drop below each shingle course.
+            for a,b,h,p,n in _CASCADES:
+                for j in range(n):
+                    x = a+(j+.1+.8*_U)*(b-a)/n
+                    yield 'tooth', solid(np.column_stack((x,h-p*x-.24+.68*_V,z-.09+.18*_W))).apply_scale([s,1,1])
+    yield 'crest', block(-.18,.18,22.45,22.85,-19.4,19.4)
+    for i in range(-36,37):
+        yield 'comb', block(-.1,.1,22.85,23.22,i*.5-.09,i*.5+.09)
+    for s in (-1,1):
+        def point(d,y):
+            return (0,y,s*d)
+        spine = [(18.6,22.65),(19.6,23.2),(19.8,24.1),(20.5,24.5),(21.5,24.55)]
+        for i,(a,b) in enumerate(zip(spine,spine[1:])):
+            yield 'dragon', _round_stock(point(*a),point(*b),.34-i*.035)
+        yield 'jaw', _round_stock(point(20.1,24.2),point(21.45,23.92),.14)
+        yield 'horn', _round_stock(point(20.22,24.5),point(19.4,25.3),.14)
+        yield 'eye', _round_stock((-.35,24.52,s*20.5),(.35,24.52,s*20.5),.13)
+
+
+def stave_portal(z):
+    for s in (-1,1):
+        x = 1.85*s
+        yield 'jamb', block(x-.35,x+.35,.4,5,z-.34,z+.34)
+        for phase in (0,math.pi):
+            def knot(i):
+                t = i*math.pi/8+phase
+                return (x+.22*math.sin(t),.45+4.5*i/64,z+np.sign(z)*(.36+.055*math.cos(t)))
+            for i in range(64):
+                yield 'vine', _round_stock(knot(i),knot(i+1),.065)
+    yield 'lintel', block(-2.3,2.3,5,5.6,z-.36,z+.36)
+    for i in range(-6,7):
+        yield 'boss', _round_stock((i*.32,5.3,z),(i*.32,5.3,z+np.sign(z)*.44),.12)
+
+
+def members():
+    """Heddal study: nine bays with two side aisles and open flank arcades."""
+    for i in range(-45,45):
+        yield 'board', block(-11.75,11.75,0,.4,i*.4,i*.4+.4)
+    for z in range(-18,19,4):
+        yield from stave_frame(z)
+    for s in (-1,1):
+        for x,y in [(5,14),(9,7),(12,3.5)]:
+            yield 'plate', block(s*x-.24,s*x+.24,y,y+.5,-18.8,18.8)
+        for i in range(120):
+            z = -18+i*.3
+            yield 'wall', block(s*9-.08,s*9+.08,.4,7,z,z+.3)
+            yield 'wall', block(s*5-.08,s*5+.08,12,14,z,z+.3)
+        for i in range(9):
+            z = -18+i*4
+            for d in (-1,1):
+                p = s*5+d*.13
+                yield "saltire", _round_stock((p,10-2*d,z),(p,10+2*d,z+4),.13)
+        z = s*18
+        yield from stave_portal(z)
+        for i in range(-45,45):
+            x = i*.2+.2*_U
+            top = (22-1.5*abs(x)) if abs(i+.5)<25 else (16.5-abs(x))
+            foot = 5.6 if abs(i+.5)<11 else .4
+            yield 'gablewood', solid(np.column_stack((x,foot+(top-foot)*_V,z-.09+.18*_W)))
+    yield from stave_roofs()

@@ -26,9 +26,14 @@ REQUIRED_ROLES = {
     "foundation", "nave_pier", "nave_arcade", "clerestory_frame",
     "aisle_window", "flying_buttress", "buttress_pier", "west_portal",
     "west_tower", "spire", "rose_tracery", "transept", "apse_window",
-    "vault_rib", "nave_roof",
+    "vault_rib", "vault_web", "nave_roof",
 }
 KINDS = {
+    "porch_spur": "pier",
+    "bell": "ornament", "bell_beam": "beam",
+    "chapter_frame": "beam", "chapter_slate": "roof",
+    "cloister_portal": "arch", "cloister_floor": "slab", "cloister_pier": "pier",
+    "cloister_rib": "arch", "cloister_web": "roof", "cloister_spur": "pier",
     "foundation": "foundation", "floor": "slab", "approach_step": "circulation",
     "nave_pier": "column", "pier_shaft": "column", "pier_capital": "column",
     "nave_arcade": "arch", "clerestory_frame": "wall", "aisle_window": "wall",
@@ -40,7 +45,7 @@ KINDS = {
     "spire_rib": "roof", "rose_tracery": "wall", "rose_surround": "wall",
     "facade_gallery": "arch", "facade_gable": "roof", "transept": "wall",
     "apse_window": "wall", "apse_pier": "pier", "apse_roof": "roof",
-    "vault_rib": "roof", "vault_boss": "roof", "nave_roof": "roof",
+    "vault_web": "roof", "vault_rib": "roof", "vault_boss": "roof", "nave_roof": "roof",
     "roof_seam": "roof", "aisle_roof": "roof", "transept_roof": "roof",
     "ridge": "roof", "crossing_lantern": "wall",
     "glazing": "wall", "aisle_dado": "wall", "facade_mullion": "wall",
@@ -50,6 +55,8 @@ KINDS = {
 # limestone ashlar throughout; the steep roofs are laid as slate courses and
 # the apse hips and eave rolls are lead, exactly as the geometry courses them.
 CATHEDRAL_SUBSTANCES = {
+    "bell": "bell-bronze", "bell_beam": "oak",
+    "chapter_frame": "oak", "chapter_slate": "slate",
     "foundation": "limestone", "floor": "limestone", "approach_step": "limestone",
     "nave_pier": "limestone", "pier_shaft": "limestone", "pier_capital": "limestone",
     "nave_arcade": "limestone", "clerestory_frame": "limestone", "aisle_window": "limestone",
@@ -61,7 +68,7 @@ CATHEDRAL_SUBSTANCES = {
     "spire_rib": "limestone", "rose_tracery": "limestone", "rose_surround": "limestone",
     "facade_gallery": "limestone", "facade_gable": "limestone", "transept": "limestone",
     "apse_window": "limestone", "apse_pier": "limestone",
-    "vault_rib": "limestone", "vault_boss": "limestone",
+    "vault_web": "limestone", "vault_rib": "limestone", "vault_boss": "limestone",
     "nave_roof": "slate", "transept_roof": "slate", "aisle_roof": "slate",
     "apse_roof": "slate", "roof_seam": "lead-sheet", "ridge": "limestone",
     "crossing_lantern": "limestone", "aisle_dado": "limestone", "facade_mullion": "limestone",
@@ -366,6 +373,33 @@ def _polyline_samples(points, spacing, closed=False):
 _SLATED = {"nave_roof", "transept_roof", "aisle_roof"}
 
 
+def _vault_runs(points, radius):
+    """Cut at the first cubit envelope plane, not at the prior sample.
+
+    Preserve the authored bends while using full beds on steep haunches.
+    """
+    limit = np.array([MAX_STRETCHER, MAX_COURSE, MAX_STRETCHER]) - 2*radius
+    run = [points[0]]
+    for end in points[1:]:
+        while True:
+            delta = end - run[-1]
+            if np.linalg.norm(delta) < 1e-9:
+                break
+            plane = np.where(delta > 0, np.min(run,axis=0)+limit,
+                             np.max(run,axis=0)-limit)
+            moving = abs(delta) > 1e-10
+            t = np.min((plane-run[-1])[moving]/delta[moving])
+            if t >= 1-1e-9:
+                run.append(end)
+                break
+            if t > 1e-9:
+                run.append(run[-1]+t*delta)
+            yield run
+            run = [run[-1]]
+    if len(run)>1:
+        yield run
+
+
 def _cubit_runs(samples, radius):
     """Group consecutive rib samples into curved runs that each fit one stone.
 
@@ -609,7 +643,7 @@ def list_products():
         "defaults": dict(zip(("width", "height", "depth"), DEFAULTS), variant="high-gothic", detail="standard", bays=7),
         "variants": ["auto", "random", *VARIANTS], "detail_levels": ["concept", "standard", "presentation"],
         "opening_modes": ["auto"],
-        "parameters": ["choir_bays", "apse_sides", "spire_ratio"],
+        "parameters": ["choir_bays", "apse_sides", "spire_ratio", "cloister", "refectory", "kitchen", "dormitory", "waterworks", "matins", "great_chapter", "infirmary", "dovecote", "watermill", "fullery", "lazarus", "physic", "hospice", "pilgrim", "campanile", "foundry", "wool_exchange", "gallery", "high_walk", "song_school", "masons_lodge", "cantoria", "treasury", "sacristy", "ossuary", "galilee", "judgment", "lady_chapel", "chapels", "crypt", "reliquary", "openwork", "royal_portal", "rainways", "westwork", "great_lantern", "crossing_frame"],
         "substances": sorted(set(CATHEDRAL_SUBSTANCES.values()) | {CATHEDRAL_DEFAULT_SUBSTANCE}),
         "rules": {"required_roles": sorted(REQUIRED_ROLES), "bays": [4, 10],
             "choir_bays": [2, 4], "apse_sides": [5, 7, 9], "spire_ratio": [0.22, 0.36],
@@ -659,8 +693,8 @@ class Cathedral:
         params = request.parameters
         if self.variant=="early-english" and "spire_ratio" in params:
             raise ValueError("early-english uses a dominant crossing spire; omit west spire_ratio")
-        if set(params) - {"choir_bays", "apse_sides", "spire_ratio"}:
-            raise ValueError("cathedral parameters: choir_bays, apse_sides, spire_ratio")
+        if set(params) - {"choir_bays", "apse_sides", "spire_ratio", "cloister", "refectory", "kitchen", "dormitory", "waterworks", "matins", "great_chapter", "infirmary", "dovecote", "watermill", "fullery", "lazarus", "physic", "hospice", "pilgrim", "campanile", "foundry", "wool_exchange", "gallery", "high_walk", "song_school", "masons_lodge", "cantoria", "treasury", "sacristy", "ossuary", "galilee", "judgment", "lady_chapel", "chapels", "crypt", "reliquary", "openwork", "royal_portal", "rainways", "westwork", "great_lantern", "crossing_frame"}:
+            raise ValueError("cathedral parameters: choir_bays, apse_sides, spire_ratio, cloister, refectory, kitchen, dormitory, waterworks, matins, great_chapter, infirmary, dovecote, watermill, fullery, lazarus, physic, hospice, pilgrim, campanile, foundry, wool_exchange, gallery, high_walk, song_school, masons_lodge, cantoria, treasury, sacristy, ossuary, galilee, judgment, lady_chapel, chapels, crypt, reliquary, openwork, royal_portal, rainways, westwork, great_lantern, crossing_frame")
         self.choir_bays = self.integer(params.get("choir_bays", 3), "choir_bays", 2, 4)
         self.apse_sides = self.integer(params.get("apse_sides", 7), "apse_sides", 5, 9)
         if self.apse_sides % 2 != 1: raise ValueError("apse_sides must be 5, 7 or 9")
@@ -680,6 +714,145 @@ class Cathedral:
         # Nave and choir share one bay pitch, so the elevation keeps its rhythm.
         start = self.front + self.w * .20
         pitch = (self.back - start - self.cross_width) / (self.bays + self.choir_bays)
+        self.rainways = params.get('rainways', False)
+        if not isinstance(self.rainways, bool):
+            raise ValueError('rainways must be boolean')
+        self.royal = params.get("royal_portal", False)
+        if not isinstance(self.royal, bool):
+            raise ValueError("royal_portal must be boolean")
+        self.westwork = params.get('westwork', False)
+        if not isinstance(self.westwork, bool) or self.westwork and (self.w,self.h) != DEFAULTS[:2]:
+            raise ValueError('westwork requires boolean and the 32 m by 50 m elevation')
+        self.royal |= self.westwork
+        self.openwork = params.get('openwork', False)
+        if not isinstance(self.openwork, bool):
+            raise ValueError('openwork must be boolean')
+        self.reliquary = params.get('reliquary', False)
+        self.crypt = params.get('crypt', False)
+        if not isinstance(self.reliquary, bool) or self.reliquary and not self.crypt:
+            raise ValueError('reliquary requires crypt')
+        if not isinstance(self.crypt, bool) or self.crypt and not (31 <= self.w <= 33 and 42 <= self.h <= 55):
+            raise ValueError('crypt requires boolean and a 31–33 m wide, 42–55 m tall cathedral')
+        self.lady_chapel = params.get('lady_chapel', False)
+        if not isinstance(self.lady_chapel, bool):
+            raise ValueError('lady_chapel must be boolean')
+        self.chapels = params.get('chapels', self.lady_chapel)
+        if self.lady_chapel and not self.chapels:
+            raise ValueError('lady_chapel requires chapels')
+        if not isinstance(self.chapels, bool):
+            raise ValueError('chapels must be boolean')
+        self.framed = params.get("crossing_frame", False)
+        if not isinstance(self.framed, bool):
+            raise ValueError("crossing_frame must be boolean")
+        self.lantern = params.get('great_lantern', False)
+        if not isinstance(self.lantern, bool) or self.lantern and (
+                (self.w,self.h,self.d) != DEFAULTS or self.framed or self.variant == 'early-english'):
+            raise ValueError('great_lantern replaces the default French crossing')
+        self.galilee = params.get('galilee', False)
+        if not isinstance(self.galilee, bool) or self.galilee and (self.w,self.h,self.d) != DEFAULTS:
+            raise ValueError('galilee requires the default west terrace')
+        self.cantoria = params.get('cantoria', False)
+        if not isinstance(self.cantoria, bool) or self.cantoria and (
+                (self.w,self.h,self.d) != DEFAULTS or self.galilee or self.royal):
+            raise ValueError('cantoria requires the plain default west terrace')
+        self.song_school = params.get('song_school', False)
+        self.high_walk = params.get('high_walk', self.song_school)
+        if not isinstance(self.song_school, bool) or self.song_school and not self.high_walk:
+            raise ValueError('song_school needs high_walk')
+        if not isinstance(self.high_walk, bool) or self.high_walk and (
+                (self.w,self.h,self.d) != DEFAULTS or self.bays != 7 or self.choir_bays != 3 or self.westwork):
+            raise ValueError('high_walk needs the default seven-bay plan without west tribunes')
+        self.gallery = params.get("gallery", False)
+        if not isinstance(self.gallery, bool):
+            raise ValueError("gallery must be boolean")
+        if self.gallery and not (42 <= self.h and self.w <= 33 and pitch >= 2.6):
+            raise ValueError("gallery needs 42 m height, width up to 33 m and 2.6 m bays")
+        self.kitchen = params.get("kitchen", False)
+        self.refectory = params.get("refectory", self.kitchen)
+        if not isinstance(self.kitchen, bool) or (self.kitchen and not self.refectory):
+            raise ValueError("kitchen requires refectory")
+        if not isinstance(self.refectory, bool):
+            raise ValueError("refectory must be boolean")
+        self.foundry = params.get("foundry", False)
+        self.wool_exchange = params.get("wool_exchange", False)
+        if not isinstance(self.wool_exchange, bool) or self.wool_exchange and self.foundry:
+            raise ValueError("wool_exchange requires the market site free of the foundry")
+        self.campanile = params.get("campanile", self.foundry)
+        if not isinstance(self.foundry, bool) or self.foundry and not self.campanile:
+            raise ValueError("foundry requires campanile")
+        if not isinstance(self.campanile, bool):
+            raise ValueError("campanile must be boolean")
+        self.waterworks = params.get("waterworks", False)
+        self.dormitory = params.get("dormitory", self.waterworks)
+        if not isinstance(self.waterworks, bool) or (self.waterworks and (not self.dormitory or self.kitchen)):
+            raise ValueError("waterworks requires dormitory and reserves the kitchen site")
+        if not isinstance(self.dormitory, bool):
+            raise ValueError("dormitory must be boolean")
+        self.physic = params.get("physic", False)
+        self.lazarus = params.get("lazarus", False)
+        self.fullery = params.get("fullery", False)
+        self.watermill = params.get("watermill", self.fullery)
+        if not isinstance(self.fullery, bool) or (self.fullery and not self.watermill):
+            raise ValueError("fullery requires the watermill races")
+        self.dovecote = params.get("dovecote", False)
+        self.infirmary = params.get("infirmary", self.physic or self.lazarus or self.watermill or self.dovecote)
+        if not isinstance(self.dovecote, bool) or (self.dovecote and (
+                not self.infirmary or self.physic or self.lazarus or self.watermill)):
+            raise ValueError("dovecote requires infirmary and reserves its far court")
+        if not isinstance(self.watermill, bool) or (self.watermill and (
+                not self.infirmary or self.physic or self.lazarus)):
+            raise ValueError("watermill requires infirmary and reserves its far court")
+        if not isinstance(self.lazarus, bool) or (self.lazarus and (self.physic or not self.infirmary)):
+            raise ValueError("lazarus requires infirmary and replaces the physic garden")
+        if not isinstance(self.physic, bool) or (self.physic and not self.infirmary):
+            raise ValueError("physic requires infirmary")
+        if not isinstance(self.infirmary, bool):
+            raise ValueError("infirmary must be boolean")
+        self.matins = params.get("matins", False)
+        if not isinstance(self.matins, bool) or (self.matins and (not self.dormitory or self.infirmary)):
+            raise ValueError("matins requires dormitory and reserves the infirmary court")
+        self.great_chapter = params.get("great_chapter", False)
+        self.pilgrim = params.get("pilgrim", False)
+        self.hospice = params.get("hospice", self.pilgrim)
+        if not isinstance(self.pilgrim, bool) or (self.pilgrim and not self.hospice):
+            raise ValueError("pilgrim requires hospice")
+        self.cloister = params.get("cloister", self.hospice or self.great_chapter or self.refectory or self.dormitory or self.infirmary)
+        if not isinstance(self.great_chapter, bool) or (self.great_chapter and (not self.cloister or self.matins)):
+            raise ValueError("great_chapter requires cloister and reserves the Matins Walk site")
+        if not isinstance(self.hospice, bool) or (self.hospice and (
+                not self.cloister or self.infirmary or self.matins)):
+            raise ValueError("hospice requires cloister and exclusive use of the infirmary court")
+        if self.infirmary and not self.cloister:
+            raise ValueError("infirmary requires cloister")
+        if self.dormitory and not self.cloister:
+            raise ValueError("dormitory requires cloister")
+        if self.refectory and not self.cloister:
+            raise ValueError("refectory requires cloister")
+        if not isinstance(self.cloister, bool):
+            raise ValueError("cloister must be boolean")
+        if self.cloister and (pitch < 3 or self.bays*pitch < 21 or self.h < 30
+                              or pitch-self.w*.049 < 1.5):
+            raise ValueError("cloister needs a 21 m nave with clear buttress bays and 30 m height")
+        self.masons_lodge = params.get("masons_lodge", False)
+        if not isinstance(self.masons_lodge, bool) or self.masons_lodge and (
+                (self.w,self.h,self.d) != DEFAULTS or self.cloister or self.song_school or params.get("judgment")):
+            raise ValueError("masons_lodge requires the default open north yard")
+        self.judgment = params.get("judgment", False)
+        if not isinstance(self.judgment, bool) or self.judgment and (
+                (self.w,self.h,self.d) != DEFAULTS or self.bays != 7 or self.choir_bays != 3 or self.cloister):
+            raise ValueError("judgment needs the default seven-bay plan without cloister")
+        self.ossuary = params.get("ossuary", False)
+        if not isinstance(self.ossuary, bool) or self.ossuary and (
+                (self.w,self.h,self.d) != DEFAULTS or self.cloister or params.get("treasury") or params.get("sacristy")):
+            raise ValueError("ossuary needs the unoccupied default south terrace")
+        self.sacristy = params.get('sacristy', False)
+        if not isinstance(self.sacristy, bool) or self.sacristy and (
+                (self.w,self.h,self.d) != DEFAULTS or self.cloister or params.get('treasury')):
+            raise ValueError('sacristy needs the unoccupied default south terrace')
+        self.treasury = params.get('treasury', False)
+        if not isinstance(self.treasury, bool) or self.treasury and (
+                (self.w,self.h,self.d) != DEFAULTS or self.cloister):
+            raise ValueError('treasury needs the default open south terrace')
         self.cross = start + pitch * self.bays + self.cross_width / 2
         self.eave = self.h * .435
         self.aisle_h = self.h * .23
@@ -706,7 +879,8 @@ class Cathedral:
     def ashlar(self, role, position, dimensions, **params):
         host = f"cathedral.{role}.{self.counts[role]:04d}"
         last = None
-        for stone in fill_box(position, dimensions, "standard" if self.detail == "presentation" else self.detail):
+        # Full-size running bond reserves the finer joints for carved work.
+        for stone in fill_box(position, dimensions, "monumental"):
             last = self.add(role, stone.position, stone.dimensions,
                             construction="ashlar running bond", unit=stone.unit,
                             course=stone.course, host_id=host, axis=stone.axis, **params)
@@ -862,7 +1036,8 @@ class Cathedral:
                 samples.append(a + vec * (k / steps))
         host = f"cathedral.{role}.{self.counts[role]:04d}"
         last = None
-        for index, run in enumerate(_cubit_runs(samples, radius)):
+        runs = _vault_runs(pts, radius) if role == "vault_rib" else _cubit_runs(samples, radius)
+        for index, run in enumerate(runs):
             try:
                 mesh = tube_path(run, radius, sections=sections, closed=False)
             except ValueError:
@@ -1043,6 +1218,49 @@ class Cathedral:
             if len(ring) >= 3 and _poly_area(ring) > MIN_STONE ** 2:
                 self.plate("wall_spandrel", ring, depth or self.t, x, 0, z, angle, register="portal_infill")
 
+    def forked_lights(self, x, bottom, z, angle, depth, head, lights):
+        """Y-bars split above spring level; every fork beds on the sampled intrados."""
+        a, spring = head[-1]
+        spring += .22*(head[self.segments,1]-spring)
+        pitch = 2*a/lights
+        bar = min(self.t*.34, pitch*.21)
+        steps = (len(head)-1)/lights
+
+        def chord(u):
+            k = int(u)
+            return head[k] + (u-k)*(head[k+1]-head[k])
+
+        def pane(poly):
+            self.profile('glazing', poly, self.t*.035, x, bottom, z, angle,
+                         register='lancet')
+
+        # Sweep alternating lights and stone branches. Each pair of branches
+        # shares the full bed of a shaft, leaving a third light in its crotch.
+        edge = -a
+        arc = [head[0]]
+        cursor = 1
+        for j in range(1, lights):
+            u = j*pitch-a
+            self.plate('facade_mullion', [(u-bar/2,0),(u+bar/2,0),
+                       (u+bar/2,spring),(u-bar/2,spring)], depth*.82,
+                       x,bottom,z,angle, register='lancet')
+            for side in (-1,1):
+                start = u-bar/2 if side < 0 else u
+                end = start+bar/2
+                lo = steps*(j+side*.36-.046)
+                hi = steps*(j+side*.36+.046)
+                arc.extend(head[cursor:math.ceil(lo)])
+                arc.append(chord(lo))
+                base = [(edge,0)] if side < 0 else []
+                if j > 1 or side > 0:
+                    base.append((edge,spring))
+                pane([*base,*arc,*([(start,spring),(start,0)] if side < 0 else [])])
+                self.plate('window_tracery', [(start,spring),chord(lo),
+                           *head[math.ceil(lo):math.ceil(hi)],chord(hi),(end,spring)],
+                           depth*.82,x,bottom,z,angle,register='lancet')
+                edge, arc, cursor = end, [chord(hi)], math.ceil(hi)
+        pane([(edge,0),(edge,spring),*arc,*head[cursor:],(a,0)])
+
     def window(self, role, x, bottom, z, width, height, depth, angle=0, lights=2, glazed=True, **params):
         """A pierced wall bay: side jambs, curved spandrel, bars and open lights."""
         t = self.t * .44
@@ -1061,10 +1279,13 @@ class Cathedral:
             # An open internal archway: jambs and head only, no lights.
             return
         pane=np.vstack(([-half+t,0],pointed_arc(half-t,rise-t,self.segments)+[0,spring],[half-t,0]))
-        self.profile("glazing",pane,self.t*.035,x,bottom,z,angle)
         # A small ledge binds the light to its bay; no opaque window infill.
         self.plate("sill", [(-width*.53,-t),(width*.53,-t),(width*.53,0),(-width*.53,0)], depth*1.1,
                      x, bottom, z, angle)
+        if role == 'clerestory_frame' and lights in (2,3):
+            self.forked_lights(x,bottom,z,angle,depth,pane[1:-1],lights)
+            return
+        self.profile("glazing",pane,self.t*.035,x,bottom,z,angle)
         if self.detail == "concept": return
         # A central mullion and a foil. Inner light arches explode the
         # placement budget past MAX_PLACEMENTS at presentation.
@@ -1301,7 +1522,7 @@ class Cathedral:
         # Each paving cell is clipped to them, so edges stay straight.
         rect=lambda a,b,c,d:[(a,c),(b,c),(b,d),(a,d)]
         half=math.pi/(2*self.apse_sides)
-        ring=(self.outer+self.w*.06)/math.cos(half)
+        ring=(self.outer+self.w*(.105 if self.chapels else .06))/math.cos(half)
         apse=[(x,z1),*[(ring*math.cos(a),z1+ring*math.sin(a))
                        for a in np.linspace(0,math.pi,self.apse_sides+1)[1:-1]],(-x,z1)]
         pieces=[rect(-x,x,z0,z1),rect(x,tx,c0,c1),rect(-tx,-x,c0,c1),apse[::-1]]
@@ -1311,6 +1532,9 @@ class Cathedral:
         nx=max(1, int(math.ceil((x1-x0)/module-1e-9)))
         nz=max(1, int(math.ceil((z_hi-z_lo)/module-1e-9)))
         dx, dz = (x1-x0)/nx, (z_hi-z_lo)/nz
+        if self.crypt:
+            from .crypt import subtract_wells
+            pieces = subtract_wells(pieces, self.cross, rect, self.reliquary)
         self.root=None
         host=f"cathedral.foundation.{self.counts['foundation']:04d}"
         for i in range(nx):
@@ -1334,9 +1558,29 @@ class Cathedral:
                         self.root=pid
         if self.root is None:
             raise ValueError("cathedral foundation produced no paving")
+        if self.crypt:
+            from .crypt import undercroft
+            undercroft(self)
         for placement in self.placements:
             if placement.parent_id is None and placement.id != self.root:
                 placement.parent_id=self.root
+        if self.ossuary:
+            from .requiem import ossuary
+            ossuary(self)
+        if self.sacristy:
+            from .chasuble import sacristy
+            sacristy(self)
+        if self.treasury:
+            from .aureole import treasury
+            treasury(self)
+        if self.cantoria:
+            from .cantoria import singers
+            singers(self)
+            return
+        if self.galilee:
+            from .galilee import porch
+            porch(self)
+            return
         for i in range(3):
             self.ashlar("approach_step", (0,self.b*(i+1)/6,self.front-self.w*.08-self.t*(3-i)*.8),
                 (self.w*(.66-i*.03),self.b*(i+1)/3,self.t*1.7))
@@ -1352,12 +1596,14 @@ class Cathedral:
                 self.stack_member("pier_shaft",x+r*math.cos(a),bottom,z+r*math.sin(a),
                     r*.54,r*.54,height,"CYLINDER",radius=r*.27,sections=8)
 
-    def buttress(self,x,z,sign):
+    def buttress(self,x,z,sign, *, passage=None):
         outer=self.outer*1.20*sign;bottom=self.b
         pier_h=self.h*.31
         pitch=min((self.cross-self.cross_width/2-self.front-self.w*.20)/self.bays,
                   (self.back-self.cross-self.cross_width/2)/self.choir_bays)
         max_depth=pitch*.64
+        if passage is not None:
+            max_depth=min(max_depth, passage)
         self.profiled_prism("buttress_cap",outer,bottom,z,self.w*.084,min(self.w*.049,max_depth),self.t*.82,
                             ((0,1),(.26,1),(.56,.83),(1,.74)))
         # Stepped masonry piers narrow toward their cap.
@@ -1382,37 +1628,77 @@ class Cathedral:
             if i:
                 self.profiled_prism("buttress_cap",outer,bottom+height*i-self.t*.04,z,
                                     width+self.t*.54,depth+self.t*.54,self.t*.38)
-        for level in (0,1):
-            start=np.array([self.n*sign,self.eave-self.h*(.03+level*.075),z])
-            end_y=(bottom+pier_h+self.t*.76) if level==0 else pier_h-self.h*.06
-            end=np.array([outer-sign*self.t*1.15,end_y,z])
-            # A firm descending coping bridges between masonry abutments.
-            # The soffit rises toward it, leaving a narrow positive web at midspan.
-            us=np.linspace(0,1,self.segments+1)
-            thickness=self.t*.56+self.h*.0015
-            end_depth=self.h*(.025 if level==0 else .020)+self.t*.35
-            line_y=start[1]+(end[1]-start[1])*us
-            top=np.column_stack((start[0]+(end[0]-start[0])*us,line_y))
-            lower=top.copy();lower[:,1]-=end_depth-(end_depth-thickness)*np.sin(us*math.pi)
-            poly=np.vstack((top,lower[::-1]))
-            self.plate("flying_buttress",poly,self.t*.61,z=z,side=sign,bay_z=z)
-            coping=top.copy();coping[:,1]+=self.t*.24
-            self.plate("buttress_cap",np.vstack((coping,top[::-1])),self.t*.88,z=z,
-                         register="flying_coping",side=sign,bay_z=z)
-            for point in (start,end):
-                block_height=end_depth+self.t*.36
-                self.ashlar("buttress_cap",(point[0],point[1]-end_depth/2+self.t*.10,z),
-                         (self.t*1.6,block_height,self.t*.75),
-                         register="flying_abutment")
-            if level:
-                self.ashlar("buttress_cap",(outer,end_y-end_depth-self.t*.13,z),
-                         (self.w*.029+self.t*.3,self.t*.26,min(self.w*.024+self.t*.3,max_depth)),
-                         register="flying_seat")
+        from .flyingbuttress import bonded_coping, rampant_ring
+
+        # Continue the arcade capital up through the triforium to the eave.
+        spring = bottom + self.h*.158
+        self.stack_member('wall_spandrel', x, spring, z, self.t*1.4, self.t*1.15,
+                          self.eave-spring, register='respond')
+        thickness = min(.42, self.t*.86)
+        for level in (0, 1):
+            head = (x+sign*self.t*.7, self.eave-self.h*(.04+level*.075))
+            foot = (outer-sign*self.w*.0145, bottom+pier_h-self.h*(.012+level*.064))
+            if self.rainways and level == 0:
+                foot = (foot[0], bottom+pier_h-thickness)
+            host = f"cathedral.flying_buttress.{self.counts['flying_buttress']:04d}"
+            ring = list(rampant_ring(head, foot, thickness))
+            for i, stone in enumerate(ring):
+                self.mesh('flying_buttress', extrude_profile(stone, self.t*.86).apply_translation([0,0,z]),
+                          construction='rampant arch', unit='voussoir', stone=i, level=level,
+                          host_id=host, side=sign, bay_z=z)
+            if self.rainways and level == 0:
+                from .rainways import spillway
+                spillway(self, ring, outer, z, sign)
+                continue
+            for i, cap in enumerate(bonded_coping(ring, self.t, z)):
+                self.mesh("buttress_cap", cap, register="flying_coping", side=sign, bay_z=z,
+                          level=level, stone=i, unit="saddleback", host_id=host)
+        if self.rainways:
+            return
         cap_bottom=bottom+pier_h-self.t*.18
         self.profiled_prism("buttress_cap",outer,cap_bottom,z,self.w*.029+self.t*.4,
                             min(self.w*.026+self.t*.4,max_depth),self.t*.66,
                             ((0,.70),(.27,.83),(.55,1),(.80,1),(1,.88)))
         self.spire(outer,cap_bottom+self.t*.66,z,self.w*.03,self.h*.092,"pinnacle")
+
+    def gallery_bay(self, sign, start, end):
+        """Aisle-side maintenance walk. Replace a course of the triforium
+        with long-tailed brackets; flag joints land on bracket centres.
+        End flags oversail the responds to meet the next bay.
+        """
+        t = self.t
+        wall = sign*self.n
+        face = self.n+t/2
+        base = self.h*.257
+        bed = base+.54
+        span = end-start
+        mid = (start+end)/2
+        for lo, hi in ((self.h*.243, base), (bed, self.h*.285)):
+            self.ashlar('wall_spandrel', (wall,(lo+hi)/2,mid), (t,hi-lo,span))
+
+        inset = .575*t+.16
+        count = max(2, math.ceil((span-2*inset)/(1.59-inset)))
+        seats = np.linspace(start+inset,end-inset,count+1)
+        profile = [(-t,0),(.15,0),(.15,.09),(.52,.23),(.52,.32),
+                   (1.13,.42),(1.13,.54),(-t,.54)]
+        last = start
+        for z in seats:
+            if z-.16 > last:
+                self.ashlar('wall_spandrel',(wall,base+.27,(last+z-.16)/2),
+                            (t,.54,z-.16-last))
+            poly = [(sign*(face+x),base+y) for x,y in profile]
+            bracket = extrude_profile(poly[::sign],.32).apply_translation([0,0,z])
+            self.mesh('wall_spandrel',bracket,register='gallery_corbel',bay_z=mid)
+            last = z+.16
+        self.ashlar('wall_spandrel',(wall,base+.27,(last+end)/2),(t,.54,end-last))
+
+        joints = [start,*seats[1:-1],end]
+        for a,b in zip(joints,joints[1:]):
+            for part,x,y,w,h in [('flag',.76,.09,1.26,.18),
+                                 ('guard',1.25,.48,.18,.60),
+                                 ('coping',1.25,.93,.26,.30)]:
+                self.add('wall_spandrel',(sign*(face+x),bed+y,(a+b)/2),
+                         (w,h,b-a),register='gallery_'+part,bay_z=mid)
 
     def longitudinal(self):
         start=self.front+self.w*.20
@@ -1425,19 +1711,30 @@ class Cathedral:
                 self.pier(sign*self.n,z,self.b,pier_h)
                 # Transept walls brace the crossing; the apse closes the east end.
                 if min(abs(z-c0),abs(z-c1),abs(z-self.back))>1e-5:
-                    self.buttress(sign*self.n,z,sign)
+                    # Trim only the two splayed feet flanking the vaulted slype.
+                    passage = None
+                    if self.cloister and sign == 1 and z in stations[(self.bays-1)//2:(self.bays-1)//2+2]:
+                        from .cloister import slype_radius
+                        span = stations[1]-stations[0]
+                        passage = span-2*slype_radius(self,span)
+                    self.buttress(sign*self.n,z,sign,passage=passage)
                 self.ashlar("wall_spandrel",(sign*self.outer,self.b+self.aisle_h*.5,z),
                     (self.t*1.25,self.aisle_h,self.t*1.1))
-                self.ashlar("wall_spandrel",(sign*self.n,(self.eave+self.arcade_h)/2,z),
-                    (self.t*.9,self.eave-self.arcade_h,self.t))
+                if min(abs(z-c0),abs(z-c1),abs(z-self.back))<=1e-5:
+                    self.ashlar("wall_spandrel",(sign*self.n,(self.eave+self.arcade_h)/2,z),
+                        (self.t*.9,self.eave-self.arcade_h,self.t))
             for z0,z1 in segments:
                 z=(z0+z1)/2;span=z1-z0
                 self.arch("nave_arcade",sign*self.n,self.b,z,span*.94,self.arcade_h,self.t*.75,
                           self.t*.57,math.pi/2,bay_z=z)
-                self.window("aisle_window",sign*self.outer,self.b+self.h*.036,z,span*.86,self.aisle_h*.77,
-                            self.t*.7,math.pi/2,lights=1 if self.variant=="early-english" else 2)
-                self.ashlar("aisle_dado",(sign*self.outer,self.b+self.h*.018,z),
-                         (self.t*.8,self.h*.036,span))
+                if self.cloister and sign == 1 and z0 == stations[(self.bays-1)//2]:
+                    from .cloister import vaulted_garth
+                    vaulted_garth(self, z, span)
+                else:
+                    self.window("aisle_window",sign*self.outer,self.b+self.h*.036,z,span*.86,self.aisle_h*.77,
+                                self.t*.7,math.pi/2,lights=1 if self.variant=="early-english" else 2)
+                    self.ashlar("aisle_dado",(sign*self.outer,self.b+self.h*.018,z),
+                             (self.t*.8,self.h*.036,span))
                 # A wall plate carries the aisle eave over the window heads.
                 window_top=self.b+self.h*.036+self.aisle_h*.77
                 self.ashlar("wall_spandrel",(sign*self.outer,(window_top+self.aisle_h+self.t*.1)/2,z),
@@ -1448,7 +1745,10 @@ class Cathedral:
                             lights=3 if self.variant=="rayonnant" else 2)
                 self.ashlar("wall_spandrel",(sign*self.n,self.eave-self.h*.01,z),
                             (self.t*.8,self.h*.02,span))
-                self.ashlar("wall_spandrel",(sign*self.n,self.h*.264,z),(self.t,self.h*.042,span))
+                if self.gallery and z0 < c0:
+                    self.gallery_bay(sign,z0,z1)
+                else:
+                    self.ashlar("wall_spandrel",(sign*self.n,self.h*.264,z),(self.t,self.h*.042,span))
                 if self.detail != "concept":
                     # The triforium arcade sits clear of the aisle roof.
                     gallery=self.aisle_h+self.h*.026+self.t*.15
@@ -1460,19 +1760,25 @@ class Cathedral:
                 self.course("facade_mullion",sign*self.n,self.eave-self.t*.08,(z0+z1)/2,z1-z0,
                             self.t*.38,self.t*1.3,math.pi/2,normal=sign)
         # Transverse pointed ribs and crossing diagonals in every vaulted bay.
-        all_segments=[*segments,(c0,c1)]
-        for z0,z1 in all_segments:
-            for z in (z0,):
-                arc=pointed_arc(self.n,self.h*.245,self.segments)
-                self.rib("vault_rib",[[x,self.b+pier_h+y,z] for x,y in arc],self.t*.22)
-            # Four half-ribs rise from the springers and meet at the boss.
-            for flip in (-1,1):
-                points=[]
-                for t in np.linspace(0,1,self.segments*2+1):
-                    points.append([-self.n+2*self.n*t,self.b+pier_h+self.h*.245*math.sin(math.pi*t)**.78,
-                                   z0+(z1-z0)*(t if flip==1 else 1-t)])
-                self.rib("vault_rib",points[:self.segments+1],self.t*.19)
-                self.rib("vault_rib",points[:self.segments-1:-1],self.t*.19)
+        all_segments=segments if self.framed or self.lantern else [*segments,(c0,c1)]
+        from .ribvault import web_courses
+        arc = pointed_arc(self.n, self.h*.245, self.segments)
+        spring = self.b + pier_h
+        profile = [(1+x/self.n, spring+y) for x,y in arc[:self.segments+1]]
+        profile[-1] = (1., spring+self.h*.245)
+        for z in stations:
+            self.rib("vault_rib", [[x,spring+y,z] for x,y in arc], self.t*.22)
+        for bay, (z0,z1) in enumerate(all_segments):
+            for side in (-1,1):
+                for end in (z0,z1):
+                    for xscale in (1,0):
+                        points = [[side*self.n*(1-u*xscale), y,
+                                   end+((z0+z1)/2-end)*u] for u,y in profile]
+                        self.rib("vault_rib", points, self.t*(.19 if xscale else .15),
+                                 rib_type="diagonal" if xscale else "formeret", bay=bay)
+            for course, stone in web_courses(profile, self.n, z0, z1, min(.14,self.t*.31)):
+                self.mesh("vault_web", stone, construction="ashlar stack", unit="web",
+                          course=course, bay=bay)
             self.add("vault_boss",(0,self.b+pier_h+self.h*.245,(z0+z1)/2),
                      (self.t*.9,self.t*.45,self.t*.9),"CYLINDER",radius=self.t*.45,height=self.t*.45,sections=10)
         # Two slope quads, tiled along the nave — a chevron shell double-backs when Y-clipped.
@@ -1480,10 +1786,11 @@ class Cathedral:
         thick = self.t * .35
         left = [(-self.n-self.t, 0), (0, rise), (0, rise-thick), (-self.n-self.t, -thick)]
         right = [(0, rise), (self.n+self.t, 0), (self.n+self.t, -thick), (0, rise-thick)]
-        run, zc = self.back-self.front, (self.back+self.front)/2
-        self.tiles("nave_roof", left, run, 0, self.eave, zc)
-        self.tiles("nave_roof", right, run, 0, self.eave, zc)
-        self.ashlar("ridge",(0,self.ridge_h,(self.back+self.front)/2),(self.t*.3,self.t*.38,self.back-self.front))
+        ranges = [(self.front,c0),(c1,self.back)] if self.lantern else [(self.front,self.back)]
+        for a,b in ranges:
+            for slope in (left,right):
+                self.tiles("nave_roof", slope, b-a, 0, self.eave, (a+b)/2)
+            self.ashlar("ridge",(0,self.ridge_h,(a+b)/2),(self.t*.3,self.t*.38,b-a))
         for sign in (-1,1):
             poly=[(self.n*sign,self.aisle_h+self.h*.026),(self.outer*sign,self.aisle_h),
                   (self.outer*sign,self.aisle_h-self.t*.25),(self.n*sign,self.aisle_h+self.h*.026-self.t*.25)]
@@ -1512,14 +1819,51 @@ class Cathedral:
         if self.detail!="concept":
             self.foil(role,x,y,z,r*.18,angle=angle,radius=self.t*.08)
 
-    def rose_wall(self,x,bottom,z,width,height,angle=0):
+    def wheel(self, x, y, z, r, angle, petals, glazed=True):
+        """Flush bar tracery. Share chord beds across stone and removable glass."""
+        pitch = math.tau / petals
+        # Eight chords per petal, matching the surrounding spandrels. Fractional
+        # stations lie ON a chord, so even narrow spoke ends have full bearing.
+        def point(i, radius):
+            k = math.floor(i)
+            def vertex(j):
+                a = j * pitch / 8
+                return np.array([math.cos(a), math.sin(a)])
+            return r * radius * ((1-i+k)*vertex(k) + (i-k)*vertex(k+1))
+
+        def band(a, b, lo, hi, unit, depth):
+            steps = [a, *range(math.floor(a)+1, math.ceil(b)), b]
+            poly = [point(i, hi) for i in steps] + [point(i, lo) for i in reversed(steps)]
+            if unit == 'light':
+                if not glazed:
+                    return
+                self.profile('glazing', poly, self.t*.035, x,y,z,angle, light=a, register=lo)
+            else:
+                self.plate('rose_tracery', poly, self.t*depth, x,y,z,angle,
+                           unit=unit, station=a, register=lo)
+
+        if glazed:
+            self.profile('glazing', [point(i,.17) for i in range(8*petals)],
+                     self.t*.035, x,y,z,angle, light='eye')
+        for i in range(0, 8*petals, 8):
+            for lo, hi, name in ((.17,.23,'hub'), (.65,.70,'belt'), (.94,1,'rim')):
+                band(i,i+8,lo,hi,name,1)
+            band(i-.38,i+.38,.23,.65,'mullion',.81)
+            band(i+.38,i+7.62,.23,.65,'light',0)
+            # Bifurcate at the belt into paired shorter lights.
+            for j in (i, i+4):
+                band(j-.19,j+.19,.70,.94,'bar',.62)
+                band(j+.19,j+3.81,.70,.94,'light',0)
+
+    def rose_wall(self,x,bottom,z,width,height,angle=0, *, glazed=True):
         r=width*.35; cy=height*.57
         register_height=cy-r
+        petals = {"early-english":8, "high-gothic":10, "rayonnant":12}[self.variant]
         pierced_register=bool(angle)
         # Four curved spandrels leave a true circular aperture through the wall.
         for i in range(4):
             a0=i*math.pi/2; a1=(i+1)*math.pi/2
-            arc=np.array([[r*math.cos(a),cy+r*math.sin(a)] for a in np.linspace(a0,a1,18)])
+            arc=np.array([[r*math.cos(a),cy+r*math.sin(a)] for a in np.linspace(a0,a1,2*petals+1)])
             register_bottom=register_height if pierced_register else 0
             corners=[[(width/2,cy),(width/2,height),(0,height)],
                      [(0,height),(-width/2,height),(-width/2,cy)],
@@ -1530,10 +1874,8 @@ class Cathedral:
             elif pierced_register and i==3:
                 corners=corners[1:]
             self.plate("rose_surround",np.vstack((arc[::-1],corners)),self.t,x,bottom,z,angle)
-        circle=[[r*math.cos(a),cy+r*math.sin(a)] for a in np.linspace(0,2*math.pi,64,endpoint=False)]
-        self.profile("glazing",circle,self.t*.035,x,bottom,z,angle)
+        self.wheel(x,bottom+cy,z,r,angle,petals,glazed)
         normal=-1 if angle==0 or x<0 else 1
-        self.rose(x+math.sin(angle)*self.t*.6*normal,bottom+cy,z+math.cos(angle)*self.t*.6*normal,r,angle)
         for j in range(3 if self.detail!="concept" else 1):
             r_min, r_max = r*(1.01+j*.036), r*(1.048+j*.036)
             thick=self.t*.22
@@ -1581,24 +1923,71 @@ class Cathedral:
                          (side*width*.46+self.t*.11,height),(side*width*.46+self.t*.11,0)],self.t*1.3,
                          x,bottom,z,angle)
 
+    def west_orders(self, z, width, height, opening_id):
+        """Three recessed orders, with shared beds and a single key across each apex."""
+        half = width / 2
+        rise = min(height / 2, half * 1.58)
+        spring = height - rise
+        rear = self.front - self.t / 2
+        # Use identical stations on both sides of each order boundary. Unlike
+        # horizontal profile clipping, every joint runs through the ring.
+        n = max(self.segments, math.ceil(max(half, rise) * math.pi / .82))
+        rings = [pointed_arc(half - d*self.t, rise - d*self.t, n) + [0, spring]
+                 for d in (0, .32, .65, 1.04)]
+        for order, (outer, inner) in enumerate(zip(rings, rings[1:])):
+            front = z - self.t * (1.025 - order * .37)
+            tags = dict(opening_id=opening_id, order=order, construction='ordered archivolt')
+            # Stagger the vertical stacks; the proud impost unites the spring line.
+            band = self.t * .42
+            count = math.ceil((spring - 2*band) / .46)
+            beds = list(np.linspace(band, spring-band, count+1))
+            if order % 2:
+                beds = [band, *((a+b)/2 for a, b in zip(beds, beds[1:])), spring-band]
+            beds = [0, *beds, spring]
+            for side in (-1, 1):
+                for j, (lo, hi) in enumerate(zip(beds, beds[1:])):
+                    unit = 'base' if j == 0 else 'impost' if hi == spring else 'jamb'
+                    face = front - self.t * (.24 if unit != 'jamb' else 0)
+                    self.add('west_portal', (side * abs(outer[0,0]+inner[0,0])/2,
+                             self.b+(lo+hi)/2, (face+rear)/2),
+                             (inner[0,0]-outer[0,0], hi-lo, rear-face),
+                             unit=unit, course=j, side=side, **tags)
+            stations = [i for i in range(2*n+1) if i != n]
+            for j, (a, b) in enumerate(zip(stations, stations[1:])):
+                key = a < n < b
+                face = front - self.t * (.35 if key else .06*(j%2))
+                polygon = np.vstack((outer[a:b+1], inner[a:b+1][::-1]))
+                stone = _profile_mesh(polygon, rear-face, z=(face+rear)/2, y=self.b)
+                self.mesh('west_portal', stone, unit='keystone' if key else 'voussoir',
+                          stone=j, **tags)
+
     def portal(self,x,z,width,height,role="west_portal",angle=0,wall_face=0.0,gable_top=None):
         """``wall_face``: outward offset of the host wall's face from ``x, z``."""
         layers=3
         normal=-1 if angle==0 or x<0 else 1
         opening_id=f"{role}:{_r(x)}:{_r(z)}:{_r(angle)}"
-        for i in range(layers):
-            width_i=width*(1-i*.050);height_i=height-i*self.t*.34
-            offset=(layers-1-i)*self.t*.28*normal
-            px=x+math.sin(angle)*offset;pz=z+math.cos(angle)*offset
-            substantial=i%2==0
-            section=self.t*(.32 if substantial else .15)
-            member_depth=self.t*(.93 if substantial else .50)
-            self.arch(role,px,self.b,pz,width_i,height_i,member_depth,section,angle,
-                      section="chamfered_roll" if substantial else "fillet",
-                      opening_id=opening_id)
-        if self.detail!="concept":
+        central = angle == 0 and x == 0
+        if central:
+            self.west_orders(z, width, height, opening_id)
+            width_i, height_i = width - 2.08*self.t, height - 1.04*self.t
+        else:
+            for i in range(layers):
+                width_i=width*(1-i*.050);height_i=height-i*self.t*.34
+                offset=(layers-1-i)*self.t*.28*normal
+                px=x+math.sin(angle)*offset;pz=z+math.cos(angle)*offset
+                substantial=i%2==0
+                section=self.t*(.32 if substantial else .15)
+                member_depth=self.t*(.93 if substantial else .50)
+                self.arch(role,px,self.b,pz,width_i,height_i,member_depth,section,angle,
+                          section="chamfered_roll" if substantial else "fillet",
+                          opening_id=opening_id)
+        if self.detail!="concept" or (central and self.royal):
             rise=min(height_i*.50,width_i*.79);spring=height_i-rise
-            panel=pointed_arc(width_i/2-self.t*.25,rise,self.segments)+[0,spring]
+            if central:
+                spring = height - min(height*.50, width*.79)
+                rise = height_i - spring
+            panel=pointed_arc(width_i/2 if central else width_i/2-self.t*.25,
+                              rise,self.segments)+[0,spring]
             inner=self.pierced_tympanum(panel,[0,spring+rise*.40],width_i*.30,rise*.38,
                                        self.t*.42,x,self.b,z,angle)
             offset=self.t*.25*normal
@@ -1695,19 +2084,23 @@ class Cathedral:
             for dz in (-1,1):
                 self.molded_shaft("tower_shaft",x+dx*tw*.43,top,z+dz*td*.43,
                                   crown_height+self.t*.35,self.t*.30)
-        # A short Early English cap is a plain octagon; gabled shoulders only
-        # read on a tall spire and splay into a starfish on a low one.
         capped=self.variant=="early-english"
-        # The plain cap sits directly on its base cornice.
-        cap_base=top+self.t*.45 if capped else top+crown_height
-        self.spire(x,cap_base,z,tw*.80,spire_height-(cap_base-top),
-                   shoulder=None if capped else
-                   {"bottom":top+self.t*.09,"eave":top+crown_height*.88,"width":tw,"depth":td})
+        if self.openwork:
+            from .stone_lace import needle
+            needle(self, x, z)
+        else:
+            # A short Early English cap is a plain octagon; gabled shoulders only
+            # read on a tall spire and splay into a starfish on a low one.
+            # The plain cap sits directly on its base cornice.
+            cap_base=top+self.t*.45 if capped else top+crown_height
+            self.spire(x,cap_base,z,tw*.80,spire_height-(cap_base-top),
+                       shoulder=None if capped else
+                       {"bottom":top+self.t*.09,"eave":top+crown_height*.88,"width":tw,"depth":td})
         for dx in (-1,1):
             for dz in (-1,1):
                 self.spire(x+dx*tw*.45,top+crown_height*.43,z+dz*td*.45,
                            self.t*1.47,self.h*.096,"pinnacle")
-        for dx,dz in (() if capped else ((-1,0),(1,0),(0,-1),(0,1))):
+        for dx,dz in (() if capped or self.openwork else ((-1,0),(1,0),(0,-1),(0,1))):
             self.molded_shaft("tower_shaft",x+dx*tw*.32,top,z+dz*td*.32,
                               crown_height*.90,self.t*.19)
             self.spire(x+dx*tw*.32,top+crown_height*.90,z+dz*td*.32,
@@ -1729,6 +2122,12 @@ class Cathedral:
         z=self.front; top=self.h*.44
         for x in (-self.w*.253,self.w*.253):self.tower(x,z+self.w*.097)
         self.portal(0,z-self.t,self.n*1.23,self.h*.182,wall_face=-self.t*.5)
+        if self.royal:
+            from .royal_portal import carve
+            carve(self)
+        if self.westwork:
+            from .westwork import tribunes
+            tribunes(self)
         # The central portal has open flanks tied into the tower plinths.
         portal_top=self.h*.19
         self.portal_infill(0,z,self.n*1.23,self.h*.182,self.n,portal_top)
@@ -1748,6 +2147,62 @@ class Cathedral:
                          [self.n+self.t,gable_bottom,z-self.t*.6]],self.t*.18)
         if self.detail!="concept":self.rose(0,gable_bottom+(apex-gable_bottom)*.33,z-self.t*.6,self.n*.19)
 
+    def crossing_frame(self, width, soffit):
+        """Four independent pointed orders and a contracting square curb."""
+        t = self.t
+        radius, depth = 6*t, 1.6*t
+        spring, bed = self.h*.29, self.h*.428
+        cap = .6*t
+        for sx in (-1,1):
+            for sz in (-1,1):
+                x, z = sx*radius, self.cross+sz*radius
+                for y, size, unit in [(self.b,3.4*t,'foot'), (spring-cap,3.4*t,'impost')]:
+                    self.add('pier_capital',(x,y+cap/2,z),(size,cap,size),register=unit)
+                self.stack_member('nave_pier',x,self.b+cap,z,2.6*t,2.6*t,
+                                  spring-self.b-2*cap,'CYLINDER',sections=12,register='cross_drum')
+                self.stack_member('crossing_lantern',x,spring,z,depth,depth,bed-spring,
+                                  register='quoin')
+
+        half = radius-depth/2
+        rise = (bed-spring)*.91
+        steps = math.ceil(3*rise/MAX_COURSE)
+        ring = min(.84*t,MAX_COURSE*.52)
+        outer = pointed_arc(half,rise,steps)
+        inner = pointed_arc(half-ring,rise-ring,steps)
+        for face in range(4):
+            turn = trimesh.transformations.rotation_matrix(face*math.pi/2,[0,1,0])
+            turn[:3,3] = [0,spring,self.cross]
+
+            def stone(profile, unit):
+                mesh = extrude_profile(profile,depth)
+                mesh.apply_translation([0,0,radius])
+                mesh.apply_transform(turn)
+                self.mesh('nave_arcade',mesh,register='cross_order',face=face,unit=unit)
+
+            for j in range(2*steps):
+                if j == steps:
+                    continue
+                k = j+2 if j == steps-1 else j+1
+                stone(np.vstack((outer[j:k+1],inner[j:k+1][::-1])),
+                      'key' if k-j==2 else 'voussoir')
+            for side in (-1,1):
+                cheek = np.array([*outer[:steps+1],(0,bed-spring),(-half,bed-spring)])
+                for profile,_ in iter_profile_pieces(cheek*[side,1],depth):
+                    stone(profile,'spandrel')
+
+        # Alternate through stones at each corner. The last course carries
+        # the full perimeter of the narrower tambour, not just its corners.
+        count = max(5,math.ceil((soffit-bed)/MAX_COURSE))
+        height = (soffit-bed)/count
+        for i,r in enumerate(np.linspace(radius,width/2-depth/2,count)):
+            y = bed+(i+.5)*height
+            for sign in (-1,1):
+                lap = depth if i%2 else -depth
+                self.ashlar('crossing_lantern',(sign*r,y,self.cross),
+                            (depth,height,2*r+lap),register='curb')
+                self.ashlar('crossing_lantern',(0,y,self.cross+sign*r),
+                            (2*r-lap,height,depth),register='curb')
+
     def transept(self):
         span=self.w*.49
         for sign in (-1,1):
@@ -1757,7 +2212,11 @@ class Cathedral:
             door=min(self.h*.17,(self.h*.19+self.t*.5-self.b-finial)/1.19)
             self.portal(x,self.cross,self.cross_width*.59,door,"west_portal",math.pi/2,
                         wall_face=self.t*.5)
-            self.rose_wall(x,self.h*.19,self.cross,self.cross_width,self.h*.245,math.pi/2)
+            if self.song_school and sign < 0:
+                from .song_school import doorway
+                doorway(self,x)
+            else:
+                self.rose_wall(x,self.h*.19,self.cross,self.cross_width,self.h*.245,math.pi/2)
             # Masonry flanks join the entrance, rose registers and outer piers.
             self.portal_infill(x,self.cross,self.cross_width*.59,door,
                                self.cross_width/2,self.h*.19,math.pi/2)
@@ -1781,6 +2240,13 @@ class Cathedral:
         thick = self.t * .3
         left = [(-self.cross_width/2, 0), (0, rise), (0, rise-thick), (-self.cross_width/2, -thick)]
         right = [(0, rise), (self.cross_width/2, 0), (self.cross_width/2, -thick), (0, rise-thick)]
+        if self.lantern:
+            from .lucerna import crossing
+            for a,b in [(-span,-self.n),(13.2,span)]:
+                for slope in (left,right):
+                    self.tiles('transept_roof',slope,b-a,(a+b)/2,self.eave,self.cross,math.pi/2)
+            crossing(self)
+            return
         self.tiles("transept_roof", left, span*2, y=self.eave, z=self.cross, angle=math.pi/2)
         self.tiles("transept_roof", right, span*2, y=self.eave, z=self.cross, angle=math.pi/2)
         # A slim crossing lantern gives a third, secondary skyline accent.
@@ -1790,6 +2256,8 @@ class Cathedral:
         # A solid tambour seats the lantern below the lowest roof valley.
         valley=self.ridge_h-(width/2)*(self.ridge_h-self.eave)/(self.cross_width/2)
         lo=self.ridge_h+self.t*.5
+        if self.framed:
+            self.crossing_frame(width,valley-self.t*.3)
         self.ashlar("crossing_lantern",(0,(valley-self.t*.3+lo)/2,self.cross),
                     (width,lo-valley+self.t*.3,width))
         self.ashlar("tower_cornice",(0,lo-self.t*.15,self.cross),(width+self.t*.4,self.t*.3,width+self.t*.4))
@@ -1828,8 +2296,12 @@ class Cathedral:
                     self.ashlar("wall_spandrel",(sign*(lo+hi)/2,bottom+height/2,z),(hi-lo,height,self.t))
         # Below the aisle roof the arm is interior; only its outer reach is lit.
         bays(self.outer,face,sill,low_top-sill,1 if self.variant=="early-english" else 2)
-        self.ashlar("wall_spandrel",(sign*(self.n+self.outer)/2,(self.b+low_top)/2,z),
-                    (self.outer-self.n,low_top-self.b,self.t))
+        panels = [(self.n,self.outer,self.b)]
+        if self.reliquary and z > self.cross:
+            panels = [(self.n,7.2,self.b),(7.2,9,self.b+2.6),(9,self.outer,self.b)]
+        for left,right,bottom in panels:
+            self.ashlar("wall_spandrel",(sign*(left+right)/2,(bottom+low_top)/2,z),
+                        (right-left,low_top-bottom,self.t))
         self.ashlar("aisle_dado",(sign*(self.outer+face)/2,(self.b+sill)/2,z),
                     (face-self.outer,sill-self.b,self.t*.8))
         self.ashlar("wall_spandrel",(sign*(self.n+face)/2,(low_top+upper)/2,z),
@@ -1842,18 +2314,74 @@ class Cathedral:
         self.course("facade_mullion",sign*(self.n+face)/2,upper-self.t*.08,z,face-self.n,
                     self.t*.40,self.t*1.3,normal=1 if z>self.cross else -1)
 
+    def hemicycle_arcade(self, angles):
+        """Continue the choir spring line under the polygonal clerestory."""
+        spring = self.b + self.h*.158
+        # End piers belong to the longitudinal arcade. Intermediate drums
+        # stop at the abacus soffit, not inside the capital.
+        for i, a in enumerate(angles[1:-1], 1):
+            x, z = self.n*math.cos(a), self.back+self.n*math.sin(a)
+            seat = self.t*.5
+            self.stack_member('apse_pier', x, self.b+seat, z, self.t*1.6, self.t*1.6,
+                              spring-self.b-2*seat, 'CYLINDER', radius=self.t*.8,
+                              sections=12, register='choir_drum', station=i)
+            for y, part in [(self.b,'base'), (spring-seat,'abacus')]:
+                self.add('pier_capital', (x,y+seat/2,z), (self.t*2.3,seat,self.t*2.3),
+                         register='choir_'+part, station=i)
+
+        half = math.pi/(2*self.apse_sides)
+        span = self.n*math.sin(half)
+        bed = self.aisle_h-spring
+        rise = min(bed*.8, span*1.42)
+        ring = min(self.t*.64, rise*.32)
+        steps = max(5, math.ceil(2*rise/MAX_COURSE))
+        outer = pointed_arc(span, rise, steps)
+        inner = pointed_arc(span-ring, rise-ring, steps)
+        depth = self.t*.8
+        radius = self.n*math.cos(half)
+        for bay, (a,b) in enumerate(zip(angles,angles[1:])):
+            mid = (a+b)/2
+            turn = trimesh.transformations.rotation_matrix(math.pi/2-mid, [0,1,0])
+            turn[:3,3] = [radius*math.cos(mid), spring, self.back+radius*math.sin(mid)]
+
+            def stone(profile, unit):
+                mesh = extrude_profile(profile, depth)
+                # Mitre both ends on radial planes, including the skewbacks.
+                v = mesh.vertices
+                ends = np.isclose(abs(v[:,0]), span)
+                v[ends,0] *= 1+v[ends,2]/radius
+                mesh.apply_transform(turn)
+                self.mesh('nave_arcade', mesh, register='choir_head', bay=bay, unit=unit)
+
+            for j in range(2*steps):
+                if j == steps:
+                    continue
+                k = j+2 if j == steps-1 else j+1
+                stone(np.vstack((outer[j:k+1],inner[j:k+1][::-1])),
+                      'keystone' if k-j == 2 else 'voussoir')
+            for side in (-1,1):
+                cheek = [*outer[:steps+1], (0,bed), (-span,bed)]
+                for profile, _ in iter_profile_pieces(np.array(cheek)*[side,1], depth,
+                                                       math.pi/2-mid):
+                    stone(profile, 'haunch')
+
     def apse(self):
         radius=self.outer
         angles=np.linspace(0,math.pi,self.apse_sides+1)
+        self.hemicycle_arcade(angles)
         window_bottom=self.b+self.h*.04
         window_top=self.aisle_h-self.t*.22
         roof_edge=self.aisle_h+self.t*.52
-        for a0,a1 in zip(angles,angles[1:]):
+        for bay,(a0,a1) in enumerate(zip(angles,angles[1:])):
             mid=(a0+a1)/2
             r=radius*math.cos((a1-a0)/2);width=2*radius*math.sin((a1-a0)/2)
             # Local facade horizontal vector is tangent to the apse.
             angle=math.pi/2-mid
             x=r*math.cos(mid);z=self.back+r*math.sin(mid)
+            if self.chapels and (bay-self.apse_sides//2)%2 == 0:
+                from .radiant import chapel
+                chapel(self, bay, x, z, angle, width)
+                continue
             self.window("apse_window",x,window_bottom,z,width*.80,window_top-window_bottom,self.t*.86,angle,
                         register="apse_facet")
             self.plate("wall_spandrel",[(-width/2,self.b),(width/2,self.b),
@@ -1991,6 +2519,44 @@ class Cathedral:
 
     def compose(self):
         self.foundation();self.longitudinal();self.west();self.transept();self.apse()
+        if self.masons_lodge:
+            from .masons_lodge import lodge
+            lodge(self)
+        if self.judgment:
+            from .judgment import porch
+            porch(self)
+        if self.high_walk:
+            from .high_walk import circuit
+            circuit(self)
+            if self.song_school:
+                from .song_school import school
+                school(self)
+        if self.wool_exchange:
+            from .wool_exchange import exchange
+            exchange(self)
+        if self.foundry:
+            from .abbey_tower import belfry
+            from .foundry import mould_house
+            first = len(self.placements)
+            belfry(self)
+            mould_house(self)
+            for stone in self.placements[first:]:
+                x,y,z = stone.position
+                stone.position = (x,y+2.52-self.b,z)
+        elif self.campanile:
+            from .abbey_tower import belfry
+            belfry(self)
+        if self.crypt:
+            from .crypt import DATUM
+            for stone in (self.placements[:first] if self.foundry else self.placements):
+                x,y,z = stone.position
+                stone.position = (x,y+DATUM,z)
+        if self.lady_chapel or self.watermill:
+            depth = 5.5 if self.watermill else 5.4
+            lift = max(0, depth-self.b-(DATUM if self.crypt else 0))
+            for stone in self.placements:
+                x,y,z = stone.position
+                stone.position = (x,y+lift,z)
         return BuildDocument(ARCHITECT,self.request,self.placements,metadata={
             "cathedral_rules": {"variant":self.variant,"nave_bays":self.bays,"choir_bays":self.choir_bays,
                 "apse_sides":self.apse_sides,"spire_ratio":self.spire_ratio,

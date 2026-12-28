@@ -133,11 +133,14 @@ class Coursed(Composer):
         """
         host = self.host(role)
         edges, first = self.lines(y0, top)
-        count = max(1, round(length / self.stretch))
+        count = max(1, math.ceil(length / self.stretch))
         module, origin = length / count, along - length / 2
         # A light's sill is stored from its own wall's foot, which need not be the building's floor.
+        # A light outside the run cuts nothing and leaves no marks behind.
         openings = [(along + s["center"] - s["width"] / 2, along + s["center"] + s["width"] / 2,
-                     voids.base + s["sill"], voids.base + s["sill"] + s["height"]) for s in (voids.specs if voids else ())]
+                     voids.base + s["sill"], voids.base + s["sill"] + s["height"]) for s in (voids.specs if voids else ())
+                    if along + s["center"] + s["width"] / 2 > along - length / 2 - 1e-6
+                    and along + s["center"] - s["width"] / 2 < along + length / 2 + 1e-6]
         for course, (ya, yb) in enumerate(zip(edges, edges[1:])):
             shift = .5 if (first + course) % 2 else 0.0
             joints = [origin + module * (k + shift) for k in range(0 if shift else 1, count + 1)]
@@ -145,6 +148,12 @@ class Coursed(Composer):
             jambs = [round(edge, 6) for lo, hi, _, _ in live for edge in (lo, hi)]
             marks = sorted({origin, origin + length, *[j for j in joints if origin < j < origin + length],
                             *[edge for lo, hi, _, _ in live for edge in (lo, hi)]})
+            dense = [marks[0]]                     # no stone longer than a stretcher, whatever the lights cut
+            for a, b in zip(marks, marks[1:]):
+                while b - dense[-1] > self.stretch:
+                    dense.append(dense[-1] + self.stretch)
+                dense.append(b)
+            marks = dense
             pieces = []
             for p, q in zip(marks, marks[1:]):
                 beds = [(ya, yb)]
@@ -166,8 +175,9 @@ class Coursed(Composer):
                     self.add(role, position, dims, construction="ashlar running bond", unit=unit,
                              course=first + course, stone_index=index, host_id=host, axis=axis, **params)
         for centre, half, spring, ring, opening_id, arch_role in (voids.arches if voids else ()):
-            self.arch(arch_role, axis, along + centre, cross, half, spring, ring, opening_id,
-                      lift=getattr(voids, "lifts", {}).get(opening_id, 0.0))
+            if abs(centre) <= length / 2 + 1e-6:          # a light outside the run is not this wall's
+                self.arch(arch_role, axis, along + centre, cross, half, spring, ring, opening_id,
+                          lift=getattr(voids, "lifts", {}).get(opening_id, 0.0))
 
     def arch(self, role, axis, along, cross, half, spring, ring, opening_id, thick=None, lift=0.0):
         """The arch of brick voussoirs that closes a light, with the spandrels over it cut in courses.
@@ -233,7 +243,7 @@ class Coursed(Composer):
         foot, head = lower or (lambda u: ya), upper or (lambda u: yb)
         edges, first = self.lines(ya, yb)
         host = self.host(role)
-        count = max(1, round((u1 - u0) / self.stretch))
+        count = max(1, math.ceil((u1 - u0) / self.stretch))
         for course, (y0, y1) in enumerate(zip(edges, edges[1:])):
             shift = .5 if (first + course) % 2 else 0.0
             marks = [u0 + (u1 - u0) * (k + shift) / count for k in range(count + 1)]

@@ -1,0 +1,202 @@
+"""Damage the Court of Four Streams."""
+from core.architecture import BuildRequest, build
+from core.architecture.andalusi import Mosque, FORMS, rule_checks, _lo, _hi
+from core.architecture.watercourt import faults
+
+
+def test_watercourt():
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'watercourt': True})
+    result = build(request)
+    assert result.quality.status == 'pass'
+    doc = result.document
+    assert len(doc.placements) > 10000
+    doc.metadata.clear()
+    for tag in ('stream.gate','kiosk.1.x.-1.0','kiosk.-1.z.1.3','muqarnas','bridge','rill','pool',
+                *(f'diwan.{i}' for i in range(20))):
+        i = next(i for i,p in enumerate(doc.placements) if p.parameters.get('part') == tag or
+                 (p.parameters.get('opening_id') == tag and p.parameters.get('keystone')))
+        member = doc.placements.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code == 'watercourt' and not ok, tag
+        doc.placements.insert(i, member)
+    m = Mosque(request)
+    m.plan()
+    boxes = [(_lo(p),_hi(p)) for p in doc.placements]
+    for x,y,v in [(0,1,-19), (-13,1,1), (8,1,-3), (-3.5,1,0), (0,1,14),
+                  (0,.03,6), (-8,.03,0), (0,.03,0)]:
+        z = v-m.d/2-18
+        block = ((x-.2,y,z-.2),(x+.2,y+.5,z+.2))
+        assert any(faults(m, boxes+[block]))
+
+
+def test_albolafia():
+    from core.architecture.albolafia import RISE, faults, intact
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'noria': True})
+    result = build(request)
+    assert result.quality.status == 'pass', [c.code for c in result.quality.checks if c.status=='fail']
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    assert len(members)>10000 and intact(members)
+    keys = [p for p in members if p.parameters.get('keystone') and
+            str(p.parameters.get('opening_id')).startswith(('acequia.', 'river.', 'carrier.'))]
+    assert len(keys)==123
+    for p in keys:
+        assert not intact([q for q in members if q is not p])
+    for tag in ('spoke','scoop','rim','cheek','paddle','axle','ascent','acequia'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag)
+        member = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='noria' and not ok, tag
+        members.insert(i,member)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes))
+    for x,y,v in [(15,1,0),(18,1,-2),(22,2,-4),(28,5.4,-4),(30,6,-2),
+                  (36,1,0),(36,6,0),(20,5.7,1.5),(47,5.7,1.5)]:
+        z = v-m.d/2-18
+        y += RISE
+        assert any(faults(m,boxes+[((x-.1,y,z-.1),(x+.1,y+.5,z+.1))]))
+
+
+def test_dyeworks():
+    from core.architecture.dyeworks import RISE, X, cascade, faults, intact
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'dyeworks': True})
+    result = build(request)
+    assert result.quality.status == 'pass', [c.code for c in result.quality.checks if c.status=='fail']
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    assert len(members)>10000 and intact(members)
+    keys = [p for p in members if p.parameters.get('keystone') and
+            str(p.parameters.get('opening_id')).startswith('indigo.')]
+    assert len(keys)==181
+    for key in keys:
+        assert not intact([p for p in members if p is not key])
+    for tag in ('settler','fall','inlet_tile','quay_paving'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 (tag!='quay_paving' or 45<_hi(p)[0]<46.5 and _hi(p)[2]>-30 and _lo(p)[2]<3))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='dyeworks' and not ok, tag
+        members.insert(i,p)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes))
+    route = [(33.75,1,3),(X,1,6),(41,1,28),(45.5,1,17),(50.5,1,40)]
+    for x,y,v in route+[(X,y+.05,(a+b)/2) for a,b,y,r in cascade()]:
+        z = v-m.d/2-18
+        y += m.y_f
+        assert any(faults(m,boxes+[((x-.1,y,z-.1),(x+.1,y+.1,z+.1))]))
+
+
+def test_mirage():
+    from core.architecture.mirage import RISE, X, C, falls, faults, intact, origin
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'mirage': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))
+    assert result.quality.status == 'pass', [c.code for c in result.quality.checks if c.status=='fail']
+    assert len(members)>10000 and intact(members)
+    keys = [p for p in members if p.parameters.get('keystone') and
+            str(p.parameters.get('opening_id')).startswith('mirage.')]
+    assert len(keys)==97
+    for key in keys:
+        assert not intact([p for p in members if p is not key])
+    for tag in ('shell_tile','pendant','mirror','garden_step','chadar','lily','outlet'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 (tag!='garden_step' or _hi(p)[0]>X-3 and _lo(p)[0]<X-2) and
+                 (tag!='chadar' or abs(_hi(p)[1]-m.y_f-next(falls())[1])<1e-5))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='mirage' and not ok, tag
+        members.insert(i,p)
+    route = [(C,1,20),(C,1,70),(C+7.5,1,45),(X-2.5,6,30),(X+2,1,36),
+             (X+1,5.6,25),(X-1,5.6,38),(C,-.08,45),(X+2,5.6,45.5)]
+    for x,y,v in route+[(x+.2,y+.04,45.5) for x,y in falls()]:
+        z = origin(m)+v
+        y += m.y_f
+        assert any(faults(m,boxes+[((x-.1,y,z-.1),(x+.1,y+.1,z+.1))]))
+
+
+def test_azud():
+    from core.architecture.azud import RISE, X, COURTS, faults, intact, origin
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'azud': True})
+    result = build(request)
+    assert result.quality.status == 'pass', [c.code for c in result.quality.checks if c.status=='fail']
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert len(members)>10000 and intact(members) and not list(faults(m,boxes))
+    keys = [p for p in members if p.parameters.get('keystone') and
+            str(p.parameters.get('opening_id')).startswith('azud.')]
+    assert len(keys)==193
+    for key in keys:
+        assert not intact([p for p in keys if p is not key])
+    for tag in ('decant','flush','azud_fall','azud_step','bench'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 (tag!='bench' or abs(_hi(p)[2]-origin(m)-14)<1.7) and
+                 (tag!='azud_step' or abs(_hi(p)[1]-m.y_f-.18)<1e-5))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='azud' and not ok, tag
+        members.insert(i,p)
+    for v,h in COURTS:
+        for u,d,y in [(0,0,.08),(12,0,.08),(12,-1.25,1),(12,1.25,1),(-7,0,1)]:
+            x,z,f = X+u,origin(m)+v+d,m.y_f+h+y
+            assert any(faults(m,boxes+[((x-.1,f,z-.1),(x+.1,f+.1,z+.1))]))
+
+
+def test_harir():
+    from core.architecture.harir import RISE, X, HALLS, faults, intact, origin
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'harir': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert len(members)>10000 and intact(members)
+    assert result.quality.status == 'pass', [c.code for c in result.quality.checks if c.status=='fail']
+    critical = [p for p in members if 'house' in p.parameters or
+                (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('harir.'))]
+    assert len(critical)==3778 and intact(critical)
+    for i,p in enumerate(critical):
+        if 'house' not in p.parameters or p.parameters['station']==0:
+            assert not intact(critical[:i]+critical[i+1:])
+    for tag in ('settler','fall','silk_step','sun_deck','steam_shell','copper'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 (tag!='silk_step' or abs(_hi(p)[1]-m.y_f-.18)<1e-5) and
+                 (tag!='sun_deck' or _lo(p)[0]<X+22<_hi(p)[0]+1e-6))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='harir' and not ok, tag
+        members.insert(i,p)
+    lanes = [(u,1,v) for v in HALLS for u in (7,8.4,13.6,15)]
+    lanes += [(u,y,v) for u in (22,26) for y,v in [(1,30),(6,30),(3,10)]]
+    for u,y,v in lanes:
+        x,z,f = X+u,origin(m)+v,m.y_f+y
+        assert any(faults(m,boxes+[((x-.1,f,z-.1),(x+.1,f+.1,z+.1))]))

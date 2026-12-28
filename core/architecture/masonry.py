@@ -30,8 +30,8 @@ MAX_LINTEL = 2.40
 MAX_STONES = 12_000
 EPS = 1e-9
 
-COURSE_TARGET = {"concept": CUBIT * 4 / 3, "standard": CUBIT, "presentation": CUBIT * 2 / 3}
-STRETCHER_TARGET = {"concept": CUBIT * 8 / 3, "standard": CUBIT * 2, "presentation": CUBIT * 1.5}
+COURSE_TARGET = {"monumental": MAX_COURSE, "concept": CUBIT * 4 / 3, "standard": CUBIT, "presentation": CUBIT * 2 / 3}
+STRETCHER_TARGET = {"monumental": MAX_STRETCHER, "concept": CUBIT * 8 / 3, "standard": CUBIT * 2, "presentation": CUBIT * 1.5}
 
 Opening = Dict[str, Any]
 

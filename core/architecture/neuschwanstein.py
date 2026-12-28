@@ -44,6 +44,16 @@ def compose(c):
                 c.add('dress',pos if axis=='x' else pos[::-1],dims if axis=='x' else dims[::-1])
             for k in range(bays):
                 center=(a+(k+.5)*(b-a)/bays)*scale
+                if axis=="x" and a==-45 and side==1 and j in (3,4) and k==3:
+                    floor = 22.05 if j==3 else 26.75
+                    v.arch(center-mid,1.05*sx,Y(floor),Y(floor+2.45),.21,f"vice:{j}","dress")
+                    continue
+                if axis=="x" and a==-45 and side==-1 and j==3 and k==2:
+                    v.arch(center-mid,1.1*sx,Y(22.05),Y(24.65),.22,"venus","dress")
+                    continue
+                if axis=='x' and a==-45 and side==-1 and j==3 and k==4:
+                    v.arch(center-mid,1.12*sx,Y(22.05),Y(24.85),.24,'minstrels','dress')
+                    continue
                 offsets=(-radius-.19,radius+.19) if paired else (0.,)
                 for offset in offsets:
                     at=center+offset
@@ -74,7 +84,9 @@ def compose(c):
         for x in (x0,x1):gable('z',x,z,z1-z0,eave,peak)
     def range_(x0,x1,z0,z1,lo,top,ridge,bays,levels,endbays=3):
         for side,z in ((-1,z0),(1,z1)):face('x',x0,x1,z,lo,top,bays,levels,side=side)
-        for side,x in ((-1,x0),(1,x1)):face('z',z0,z1,x,lo,top,endbays,levels,side=side)
+        for side,x in ((-1,x0),(1,x1)):
+            if x not in (-45,-12):
+                face('z',z0,z1,x,lo,top,endbays,levels,side=side)
         for y in (lo+(top-lo)*.6,top-.45):shell('cornice',x0-.2,x1+.2,z0-.2,z1+.2,y,y+.4)
         roof(x0,x1,z0,z1,top,ridge)
     def tower(x,z,r,lo,shoulder,eave,tip):
@@ -197,6 +209,8 @@ def compose(c):
         # 21 transverse samples preserve the falling ground beneath the Bower.
         for j in range(21):
             z=l-4+(r-l+8)*j/20;h=max(.17,base+float(bedrock(x,z))*sy)
+            if x>=33 and abs(z)<12:  # cut the saddle to the carriage road subgrade
+                h=min(h,Y(-.16))
             verts.append((X(x),h,Z(z)))
     # Match the bottom tessellation to the top grid. Cap perimeter edges with
     # indexed quads, including along a flat cliff edge where a fan degenerates.
@@ -239,8 +253,20 @@ def compose(c):
         for j in range(13):part('dress',-70.45,-4.9+1.30*j,1.12,.36,y-1.0,y)
     for y in (10.2,20.85,31.7,32.5):shell('cornice',-69.25,-44.8,-8.76,14.76,y,y+.25)
     for x in (-63,-55):chimney(x,7,39,44.3)
+    from .throne import throne_hall
+    throne_hall(c,X,Y,Z)
     skew(start)
     range_(-45,-12,-5.4,11.6,0,33.8,46.2,7,5)
+    from .palas import singers_hall
+    singers_hall(c,X,Y,Z)
+    from .grotto import winter_garden
+    winter_garden(c,X,Y,Z)
+    from .hesperides import citrus
+    citrus(c,X,Y,Z)
+    from .lohengrin import theatre
+    theatre(c,X,Y,Z)
+    from .belvedere import stair_tower
+    stair_tower(c,X,Y,Z)
     if c.line('roofline')=='dormered-ridge':
         for x in (-40,-33,-26,-19):
             for z,sgn in ((-3,-1),(9.2,1)):dormer(x,z,35.4,sgn)
@@ -253,9 +279,9 @@ def compose(c):
     for x,sign in ((-28.1,-1),(-16.,1)):
         face('z',-8.55,-5.2,x,.3,22.,1,4,side=sign)
     c.slab('terrace',X(-28.4),X(-15.8),Z(-8.9),Z(-5.15),Y(21.7),Y(22.05),module=1.8)
-    for x in (-27.8,-25.3,-22.8):
+    for x in (-27.8,-25.3,-22.5):
         part('dress',x,-8.65,.47,.51,22,26.2)
-    for x in (-26.55,-24.05):c.arch_head('dress','x',X(x),Z(-8.65),.55,1.02*sx,Y(25.05),.24)
+    for x in (-26.55,-23.9):c.arch_head('dress','x',X(x),Z(-8.65),.55,1.02*sx,Y(25.05),.24)
     plane([(-28.45,26.4,-9),(-22.2,26.4,-9),(-23.3,27.9,-5.2),(-27.5,27.9,-5.2)])
     for x in (-38,-22):chimney(x,6.8,38.4,43.8)
     tower(-49.8,14.8,3.75,0,54.3,61,78);tower(-43,-7.1,2.9,0,40.2,46.6,59)
@@ -337,23 +363,19 @@ def compose(c):
         c.roof_plane('spire',[(tx+s*rr*math.cos(t),Y(h),tz+s*rr*math.sin(t)) for s,h,t in
                              ((1.10,31.2,a),(1.10,31.2,b),(.04,33.6,b),(.04,33.6,a))],course=.65,piece=1.2)
     # Eastern gate is transverse to the spine. Both side turrets are OPEN, crenellated.
-    for z0,z1 in ((-18.9,-2.3),(2.3,16.6)):
+    for z0,z1 in ((-18.9,-8.5),(8.5,16.6)):
         face('z',z0,z1,66,0,11.5,4,2,'gate');face('z',z0,z1,59,0,11.5,4,2,side=-1)
         for z in (z0,z1):face('x',59,66,z,0,11.5,2,2,'gate',side=-1 if z==z0 else 1)
         plane([(59,12.8,z0),(66,11.7,z0),(66,11.7,z1),(59,12.8,z1)])
-    for x in (59,66):
-        at=len(c.placements);c.arch(0,-X(x),Y(3.5),2.3*sz,.45,0);c.turn(at,1)
-        # Vertical brick strips over the arch shoulders close the space below the upper storey.
-        outer=2.3*sz+.45
-        for j in range(20):
-            a,b=(outer*(k/10-1) for k in (j,j+1)); middle=(a+b)/2
-            foot=Y(3.5)+math.sqrt(max(0,outer**2-middle**2))
-            if foot<Y(6.35):
-                c.ashlar('gate',(X(x),(foot+Y(6.35))/2,middle),(.38,Y(6.35)-foot,b-a),axis='z',grade='concept')
+    from .carriage import gate
+    gate(c,X,Y,Z)
+    from .coachcourt import court
+    court(c,X,Y,Z)
+    for x in (60.4,66):
         face('z',-5,5,x,6.35,17,3,2,'gate',side=1 if x==66 else -1)
-    for z in (-5,5):face('x',59,66,z,11.4,17,2,1,'gate')
-    for z in (-5,5):plane([(58.7,17,z),(66.4,17,z),(66.4,21.4,0),(58.7,21.4,0)])
-    for x in (59,66):gable('z',x,0,10,17,21.4)
+    for z in (-5,5):face('x',60.4,66,z,6.35,17,2,2,'gate')
+    for z in (-5,5):plane([(60.2,17,z),(66.4,17,z),(66.4,21.4,0),(60.2,21.4,0)])
+    for x in (60.4,66):gable('z',x,0,10,17,21.4)
     for z in (-19.15,16.75):
         rr=2.05*min(sx,sz); cx=X(66);cz=Z(z)
         c.ring('tower',cx,cz,rr,.36,Y(0),Y(17.8),grade='concept')

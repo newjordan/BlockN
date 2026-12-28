@@ -120,7 +120,7 @@ def compose(c):
                 return
         c.lathe(role, wx, wn, [(y0, r0), (y1, r1)], sides=sides)
 
-    def wall_with_windows(axis, a0, a1, cross, y0, y1, specs, *, role='hall', side=1, thick=0.42):
+    def wall_with_windows(axis, a0, a1, cross, y0, y1, specs, *, role='hall', side=1, thick=0.42, ward=False, service=False):
         """Coursed ashlar wall with real recessed rectangular openings, mullions and optional shutters."""
         scale, trans = (sx, sz) if axis == 'x' else (sz, sx)
         length = (a1 - a0) * scale
@@ -128,6 +128,10 @@ def compose(c):
         cw = cross * trans
         t = min(thick * rs, length * 0.25)
         voids = Voids(Y(y0))
+        if service:
+            voids.arch(N(-10)-mid, N(.84), Y(4.58), Y(6.84), N(.24), "banquet", "rib")
+        if ward:
+            voids.arch(X(-3.65)-mid, .99*sx, Y(y0), Y(.05), .2*rs, 'foot', 'dress')
         valid = []
         for idx, (uf, wy0, wy1, ww, paired, shutter) in enumerate(specs):
             center_a = a0 + uf * (a1 - a0)
@@ -140,7 +144,7 @@ def compose(c):
                 continue
             voids.rect(center_a * scale - mid, w_world, Y(wy0), (wy1 - wy0) * sy, f'w{idx}')
             valid.append((center_a * scale, Y(wy0), Y(wy1), w_world, paired, shutter))
-        c.run(role, axis, mid, cw, length, Y(y0), Y(y1), t, voids, grade='concept')
+        c.run(role, axis, mid, cw, length, Y(y0), Y(y1), t, voids, grade='concept', **({'ward_gate': 'foot'} if ward else {}))
         for cx_a, sy0, sy1, w_world, paired, shutter in valid:
             h_world = sy1 - sy0
             ym = (sy0 + sy1) * 0.5
@@ -494,7 +498,7 @@ def compose(c):
             # The north forecourt is cut *into* the rock, three metres below
             # the Burghof. A horizontal fan cap buried the outer gate passage.
             north=rn*contour*sa
-            drop=3.4*sy*np.clip((north-9.2)/4.2,0,1)
+            drop=3.4*sy*np.clip((north-8.0)/4.9,0,1)
             ring.append((X(rx * contour * ca), (base-drop)*yy, N(north)))
         rings.append(ring)
     verts = sum(rings, [])
@@ -508,17 +512,49 @@ def compose(c):
     for ratio in (.85,.7,.55,.4,.25):
         start=len(verts)
         for x,_,n in rings[-1]:
-            nn=n*ratio;drop=3.4*sy*np.clip((nn/sz-9.2)/4.2,0,1)
+            nn=n*ratio;drop=3.4*sy*np.clip((nn/sz-8.0)/4.9,0,1)
             verts.append((x*ratio,base-drop,nn))
         for i in range(n_seg):
             j=(i+1)%n_seg;faces.extend(((prev+i,start+i,prev+j),(prev+j,start+i,start+j)))
         prev=start
     for i in range(1,n_seg-1):faces.extend(((0,i,i+1),(prev,prev+i+1,prev+i)))
+    # Withdraw the old outcrop behind the new benches. Compress along
+    # northings only, preserving the northern court and the east flank.
+    # A buried lap at N=-10 ties the cut face into both granite lifts.
+    def quarry(x, y, n):
+        retreat = np.clip(min(x/sx + 20, 15 - x/sx) / 5, 0, 1)
+        return x, y, n + max(0, -10*sz - n) * .92 * retreat
+
+    verts = [quarry(*v) for v in verts]
     crag_mesh = trimesh.Trimesh(vertices=verts, faces=faces)
     crag_mesh.fix_normals()
     if crag_mesh.volume < 0:
         crag_mesh.invert()
     c.mesh('crag', crag_mesh)
+
+    # Two ledges below the exposed south scarp. Each convex lift retreats
+    # from the one below it; clip the outer corners beyond the quoins.
+    for tier, (bottom, top, spread) in enumerate(((0, 1.9, 1.25), (1.9, 3.5, .35))):
+        points = []
+        for level, extra in ((bottom, .42), (top, 0)):
+            d = spread + extra
+            outline = [(-15.5-d, -10), (-15.5-d, -20.8-d), (-14.5-d, -21.7-d),
+                       (8.9+d, -21.7-d), (10.2+d, -21-d), (10.2+d, -10)]
+            points.extend((X(x), level*sy, N(n)) for x, n in outline)
+        with palette(crag=(91, 88, 81, 255) if not tier else (115, 108, 97, 255)):
+            c.mesh('crag', hull(points), south_ledge=tier)
+
+    # Separate continuous strip footings: low bastion and higher house walls.
+    # Extend the outside toe, keeping the inside edge under the wall skin.
+    with palette(curtain=STONE_DARK):
+        for name, left, right, front, rear, seat in (
+            ('bastion', -14.6, 9.6, -21.2, -18.8, -4.5),
+            ('platt', -14.8, -6.2, -18.8, -11, -2.6),
+            ('kempenich', -1.6, 8.6, -18.6, -11.6, -2.6),
+        ):
+            toe = .18 * rs
+            c.shell('curtain', X(left)-toe, X(right)+toe, N(front), N(rear),
+                    3.5*sy, Y(seat), .72*rs, grade='concept', south_foot=name)
 
     # Cobblestone Inner Courtyard (Burghof) paving strictly inside the enclosing castle ring
     c.slab('terrace', X(-5.8), X(6.6), N(-12.2), N(5.8), Y(-0.35), Y(0.08), module=2.0)
@@ -605,12 +641,37 @@ def compose(c):
         wall_with_windows('x', ch_x0, ch_x1, ch_n1 - 0.21, -2.8, 13.4, [
             (0.28, 7.6, 9.6, 1.15, True, False),
             (0.74, 4.0, 5.8, 0.95, False, False),
-        ], side=1)
+        ], side=1, ward=True)
         wall_with_windows('z', ch_n0 + 0.42, ch_n1 - 0.42, ch_x0 + 0.21, -2.8, 13.4, [
             (0.45, 5.2, 7.2, 1.10, True, False),
             (0.50, 9.4, 11.2, 1.25, True, False),
         ], side=-1)
-        shell(ch_x0, ch_x1, ch_n0, ch_n0 + 0.45, -2.8, 13.4, role='hall', thick=0.38)
+        # A processional stair under the chapel, not a claim about the historic interior.
+        # Solid cross sleepers carry each full-width tread and stepped cheek stones.
+        for i in range(16):
+            n = 13.2 - .28*i
+            top = -2.6 + 2.68*(i+1)/16
+            for role, tag, left, right, low, high in (
+                ('dress', 'base', -4.63, -2.67, -3.55, (top-3.71)/2),
+                ('dress', 'bed', -4.63, -2.67, (top-3.71)/2, top-.16),
+                ('stair', 'tread', -4.63, -2.67, top-.16, top),
+                ('dress', 'west', -4.63, -4.43, top, top+.84),
+                ('dress', 'east', -2.87, -2.67, top, top+.84),
+            ):
+                c.slab(role, X(left), X(right), N(n-.28), N(n), Y(low), Y(high),
+                       module=3*sx, ascent=i, course_part=tag)
+        for low, high, role in [(-3.55, -1.9, 'dress'), (-1.9, -.25, 'dress'), (-.25, .08, 'terrace')]:
+            c.slab(role, X(-4.63), X(-2.67), N(5.8), N(8.72), Y(low), Y(high),
+                   module=1.6, ward_landing=True)
+
+        def passage(left, right, n, bottom, roof, name):
+            mid = X((left+right)/2)
+            opening = Voids(Y(bottom))
+            opening.arch(X(-3.65)-mid, .99*sx, Y(bottom), Y(2.45), .2*rs, name, 'dress')
+            c.run('hall', 'x', mid, N(n), X(right-left), Y(bottom), Y(roof), N(.4),
+                  opening, grade='concept', ward_gate=name)
+
+        passage(ch_x0, ch_x1, 6.2, -2.8, 13.4, 'chapel')
         shell(ch_x1 - 0.45, ch_x1, ch_n0, ch_n1, -2.8, 13.4, role='hall', thick=0.38)
         pitched_roof(ch_x0, ch_x1, ch_n0, ch_n1, 13.3, 22.8, axis='x', hip=0.47, overhang=0.32)
         # Slender ridge flèche rising off the steep pyramidal chapel roof
@@ -631,7 +692,9 @@ def compose(c):
     # Tall NW tower wing linking Chapel & Rübenach with steep hipped slate roof & 3-storey Fachwerk joint
     nw_x0, nw_x1, nw_n0, nw_n1 = -9.4, -2.0, 3.0, 8.4
     with palette(hall=STONE_WARM, gable=STONE_WARM):
-        shell(nw_x0, nw_x1, nw_n0, nw_n1, 0.0, 23.6, role='hall', thick=0.40)
+        shell(nw_x0, nw_x1, nw_n0, nw_n1, 0.0, 23.6, faces='lr')
+        passage(nw_x0, nw_x1, 8.2, 0, 23.6, 'landing')
+        passage(nw_x0, nw_x1, 3.2, 0, 23.6, 'burghof')
         pitched_roof(nw_x0, nw_x1, nw_n0, nw_n1, 23.5, 33.4, axis='z', hip=0.34,
                      gable_role='gable', overhang=0.30)
         chimney(-3.6, 5.6, 25.0, 34.2, w=1.02, d=0.86)
@@ -770,20 +833,15 @@ def compose(c):
     ke_x0, ke_x1, ke_n0, ke_n1 = 5.6, 14.8, -13.2, -2.4
     with palette(hall=STONE_WARM):
         ke_e_wins = [
-            (0.24, 5.5, 7.6, 1.25, True, True),
             (0.54, 5.5, 7.6, 1.25, True, True),
             (0.80, 5.5, 7.6, 1.25, True, True),
             (0.24, 11.2, 13.3, 1.25, True, True),
             (0.54, 11.2, 13.3, 1.25, True, True),
             (0.80, 11.2, 13.3, 1.25, True, True),
         ]
-        wall_with_windows('z', ke_n0, ke_n1, ke_x1 - 0.21, -2.6, 16.5, ke_e_wins, side=1)
-        wall_with_windows('z', ke_n0, ke_n1, ke_x0 + 0.21, -1.0, 16.5, [
-            (0.32, 4.5, 6.6, 1.30, True, True),
-            (0.68, 4.5, 6.6, 1.30, True, True),
-            (0.32, 10.2, 12.3, 1.30, True, True),
-            (0.68, 10.2, 12.3, 1.30, True, True),
-        ], side=-1)
+        wall_with_windows('z', ke_n0, ke_n1, ke_x1 - 0.21, -2.6, 16.5, ke_e_wins, side=1, service=True)
+        from .kempenich import family_house
+        family_house(c, X, Y, N)
         shell(ke_x0, ke_x1, ke_n0, ke_n0 + 0.44, -2.6, 16.5, role='hall', thick=0.38)
         shell(ke_x0, ke_x1, ke_n1 - 0.44, ke_n1, -2.6, 16.5, role='hall', thick=0.38)
 
@@ -820,11 +878,11 @@ def compose(c):
         pitched_roof(-6.4, -1.4, -15.4, -12.6, 10.5, 13.6, axis='x', hip=0.25, overhang=0.18)
 
     # Kempenich Octagonal Courtyard Stair Tower (Treppenturm) inside the southern Burghof
-    stx, stn, str_r = X(1.8), N(-11.4), 1.92 * rs
+    stx, stn, str_r = X(3.65), N(-7.8), 1.75 * rs
     with palette(tower=STONE_WARM):
-        ring_drum('tower', stx, stn, Y(-0.4), Y(22.2), str_r, str_r, sides=8)
+        ring_drum('tower', stx, stn, Y(14.35), Y(22.2), str_r, str_r, sides=8)
         ring_drum('cornice', stx, stn, Y(21.8), Y(22.3), str_r * 1.07, str_r * 1.07, sides=8)
-        for j in range(5):
+        for j in range(4, 6):
             a = j * 0.72 + 0.4
             oriented_pane(stx + str_r * 0.98 * math.cos(a), Y(3.2 + j * 3.6), stn + str_r * 0.98 * math.sin(a),
                           a, 0.42 * rs, 1.05 * sy, thick=0.10)
@@ -841,9 +899,17 @@ def compose(c):
     # 8. OUTER BAILEY — NORTH GATEHOUSE (KUTSCHERHAUS), OBERSCHÄNKE & REMISE
     # =========================================================================
     # A. Kutscherhaus / North Gatehouse ([i]) — stepped lower & west to reveal Gothic Chapel Oriel
+    gx = -8.8
+    throat = min(1.2 * sx, 1.24)
     kh_x0, kh_x1, kh_n0, kh_n1 = -11.4, -5.8, 15.0, 20.6
     with palette(hall=STONE_DARK, gable=STONE_DARK):
-        wall_with_windows('x', kh_x0, kh_x1, kh_n1 - 0.20, -3.2, 8.4, [
+        # Through carriageway: two independent arch rings under the chamber.
+        for end, n in [('court', 15.2), ('bridge', 20.4)]:
+            door = Voids(Y(-3.2))
+            door.arch(X(gx + 8.6), throat, Y(-3.2), Y(-.25), .22*rs, end, 'dress')
+            c.run('hall', 'x', X(-8.6), N(n), X(5.6), Y(-3.2), Y(1.7),
+                  N(.4), door, grade='concept', carriage=end)
+        wall_with_windows('x', kh_x0, kh_x1, kh_n1 - 0.20, 1.7, 8.4, [
             (0.32, 2.2, 3.8, 0.92, False, True),
             (0.68, 2.2, 3.8, 0.92, False, True),
             (0.42, 5.4, 7.0, 0.96, False, True),
@@ -855,7 +921,7 @@ def compose(c):
         wall_with_windows('z', kh_n0 + 0.40, kh_n1 - 0.40, kh_x1 - 0.20, -3.2, 8.4, [
             (0.50, 3.6, 5.2, 0.96, False, True),
         ], side=1)
-        shell(kh_x0, kh_x1, kh_n0, kh_n0 + 0.42, -3.2, 8.4, role='hall', thick=0.36)
+        c.run('hall', 'x', X(-8.6), N(15.2), X(5.6), Y(1.7), Y(8.4), N(.4), grade='concept')
         pitched_roof(kh_x0, kh_x1, kh_n0, kh_n1, 8.3, 14.2, axis='z', hip=0.0,
                      gable_role='gable', overhang=0.26)
         chimney(-9.6, 16.4, 9.6, 15.2, w=0.88, d=0.78)
@@ -918,12 +984,11 @@ def compose(c):
     # =========================================================================
     # 9. OUTER GATE PORTAL (ÄUßERES BURGTOR) & STONE ARCHED APPROACH BRIDGE
     # =========================================================================
-    gx = -8.8
     gw, gd = 5.4, 2.9
-    gn0, gn1 = 20.5, 23.4
-    gap_w = min(2.4, 2.48 / sx)  # arch spandrels remain hand-set at every envelope
+    gn0, gn1 = 20.6, 23.4
+    gap_w = 2 * throat / sx  # arch spandrels remain hand-set at every envelope
     pier_w = (gw - gap_w) * 0.5
-    gate_foot, gate_spring, gate_eave, gate_ridge = -3.4, -0.3, 2.5, 4.9
+    gate_spring, gate_eave, gate_ridge = -0.3, 2.5, 4.9
     with palette(gate=STONE_DARK, dress=STONE_MAIN):
         for sgn in (-1.0, 1.0):
             px0 = gx + sgn * (gap_w * 0.5 + pier_w * 0.5) - pier_w * 0.5
@@ -933,12 +998,13 @@ def compose(c):
                         Y(gate_spring), 0.24 * rs, voussoir_role='dress')
         shell(gx - gw * 0.5, gx + gw * 0.5, gn0, gn1, gate_spring + gap_w * 0.5 + 0.18,
               gate_eave, role='gate', thick=0.36)
-        opening_h=(gate_spring+.75-gate_foot)*sy
-        rows=math.ceil(opening_h/4.0)
-        for k in range(rows):
-            centre=Y((gate_foot+gate_spring+.75)*.5) + (k+.5-rows*.5)*opening_h/rows
-            c.add('light',(X(gx),centre,N(gn0+.7)),
-                  (gap_w*.90*sx,opening_h/rows,.20))
+        # Four equal rises from the first bridge deck to the forecourt flags.
+        # A continuous stone causeway carries the three exposed treads.
+        c.core(X(gx)-throat, X(gx)+throat, 0, Y(-3.4),
+                      N(gn0), N(23.3), role='gate')
+        for k in range(3):
+            c.slab('stair', X(gx)-throat, X(gx)+throat, N(gn0+.9*k), N(gn0+.9*(k+1)),
+                   Y(-3.4), Y(-2.77-.17*k), module=1.4, causeway=k)
         pitched_roof(gx - gw * 0.5, gx + gw * 0.5, gn0, gn1, gate_eave - 0.05, gate_ridge,
                      axis='x', hip=0.28, overhang=0.26)
         # Retaining stone rampart wall joining the outer gate cleanly to the north forecourt
@@ -980,6 +1046,11 @@ def compose(c):
             c.slab('stair', X(gx) - br_w * 0.5 + 0.05, X(gx) + br_w * 0.5 - 0.05,
                    N(na), N(nb), deck_world - 0.24 * sy, deck_world + 0.02 * sy, module=1.4)
 
+            if bay:
+                # Break the old 360 mm drop at each span joint.
+                c.slab('stair', X(gx)-sx, X(gx)+sx, N(na), N(na+.55),
+                       deck_world+.02*sy, deck_world+.20*sy, module=1.4, bridge_step=bay)
+
         # Stepped stone descent to Y=0 at the northern bridgehead
         end_deck = Y(-3.3 - 0.36 * (bays - 1))
         steps = max(10, math.ceil(end_deck / 0.28))
@@ -995,6 +1066,21 @@ def compose(c):
                          (br_w * 0.88, st_bot, step_d * 1.04), axis='x', grade='concept')
 
     # =========================================================================
+    from .river_kitchen import cookhouse
+    cookhouse(c, X, Y, N)
+    from .river_gallery import gallery
+    gallery(c, X, Y, N)
+    from .eltz_bakery import bakery
+    bakery(c, X, Y, N)
+    from .eltz_toll import treasury
+    treasury(c, X, Y, N, pitched_roof)
+    from .eltz_banquet import banquet
+    banquet(c, X, Y, N, pitched_roof)
+    from .eltz_mint import mint
+    mint(c, X, Y, N, pitched_roof)
+    from .wollhof import exchange
+    exchange(c, X, Y, N, pitched_roof)
+
     # 10. REFLECT NORTH-POSITIVE PLAN INTO GLTF (-Z = NORTH, +X = EAST)
     # =========================================================================
     for p in c.placements:
@@ -1009,3 +1095,85 @@ def compose(c):
         summit=base,
         plan_source='Franz Bock (1875) & OSM contributors; see docs/BURG_ELTZ.md',
     ))
+
+
+def south_bearing(parts):
+    """Follow the three strip foundations down to the convex ledge faces."""
+    from scipy.spatial import ConvexHull
+    from .grammar import Bounds, TOL, paved_below
+
+    lifts = {p.parameters['south_ledge']: p for p in parts if 'south_ledge' in p.parameters}
+    stones = [(p.parameters['south_foot'], Bounds.of(p)) for p in parts if 'south_foot' in p.parameters]
+    if set(lifts) != {0, 1} or {key for key, _ in stones} != {'platt', 'kempenich', 'bastion'}:
+        return False
+    roof = None
+    level = 0
+    for tier in (0, 1):
+        p = lifts[tier]
+        vertices = np.asarray(p.parameters['vertices']) * p.dimensions + p.position
+        if abs(vertices[:, 1].min() - level) > TOL:
+            return False
+        if roof is not None and not covered(vertices[abs(vertices[:, 1]-level) < TOL][:, [0, 2]], roof):
+            return False
+        level = vertices[:, 1].max()
+        roof = ConvexHull(vertices[abs(vertices[:, 1]-level) < TOL][:, [0, 2]]).equations
+    # The bastion may have just one course. Check its head joint too,
+    # otherwise a missing stone need not leave another footing unsupported.
+    sx = lifts[0].dimensions[0] / 29.04
+    sz = lifts[0].dimensions[2] / 13.37
+    sy = level / 3.5
+    for key, left, right, front, rear, seat in (
+        ('bastion', -14.6, 9.6, 21.2, 18.8, 4.3),
+        ('platt', -14.8, -6.2, 18.8, 11, 6.2),
+        ('kempenich', -1.6, 8.6, 18.6, 11.6, 6.2),
+    ):
+        row = [b for name, b in stones if name == key]
+        x0, x1, z0, z1 = left*sx, right*sx, rear*sz, front*sz
+        t = .45 * min(sx, sz)
+        for a, b, c, d in ((x0,x1,z0,z0+t), (x0,x1,z1-t,z1), (x0,x0+t,z0,z1), (x1-t,x1,z0,z1)):
+            if not paved_below(Bounds((a, seat*sy, c), (b, seat*sy+1, d)), row):
+                return False
+    beds = [b for _, b in stones]
+    for b in beds:
+        if abs(b.low[1]-level) < TOL:
+            if not covered([(x, z) for x in (b.low[0], b.high[0]) for z in (b.low[2], b.high[2])], roof):
+                return False
+        elif not paved_below(b, beds):
+            return False
+    return True
+
+
+def covered(points, equations):
+    """Half-plane test on the horizontal convex bed, not its bounding box."""
+    from .grammar import TOL
+    return np.all(np.asarray(points) @ equations[:, :2].T + equations[:, 2] <= TOL)
+
+
+def carriage_route():
+    """Clear walking prisms from the bridge deck to the lower court (default metres)."""
+    from .grammar import Bounds
+
+    def lane(a, b, y):
+        return Bounds((-9.55, y, -b), (-8.05, y+2.1, -a))
+
+    yield lane(13.7, 20.6, 6.2)
+    for k in range(3):
+        yield lane(20.6+.9*k, 21.5+.9*k, 6.03-.17*k)
+    for bay in range(4):
+        n = 23.3+3.2*bay
+        y = 5.52-.36*bay
+        if bay:
+            yield lane(n, n+.55, y+.18)
+        yield lane(n+(.55 if bay else 0), n+3.2, y)
+
+
+def ward_route():
+    """Dogleg from carriage_route through the chapel undercroft to the Burghof."""
+    from .grammar import Bounds
+    yield Bounds((-9.35, 6.2, -14.85), (-3.1, 8.3, -13.75))
+    yield Bounds((-4.2, 6.2, -14.85), (-3.1, 8.3, -13.2))
+    for i in range(16):
+        z = -13.2 + .28*i
+        y = 6.2 + 2.68*(i+1)/16
+        yield Bounds((-4.2, y, z), (-3.1, y+2.1, z+.28))
+    yield Bounds((-4.2, 8.88, -8.72), (-3.1, 10.98, -1))

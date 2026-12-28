@@ -623,3 +623,39 @@ def timber_checks(document, scene):
                              'The stair does not reach a clear upper landing.'))
     checks.extend(_envelope_connectivity_checks(document, 'timber'))
     return checks
+
+
+def through_bent(half_span, z, foot, head, seat, *, post_width=.20, depth=.16,
+                 rise=.22, tongue=.08):
+    """Return two pierced posts and a removable, flush-ended X tie (world Y up).
+
+    The full beam shoulders stop at the inner cheeks. Only the narrow tongue
+    runs through each post, bearing directly on the floor of the mortise.
+    """
+    import trimesh
+
+    inner = half_span - post_width
+    if not (inner > 0 and post_width > 0 and foot < seat < seat+rise < head
+            and 0 < tongue < depth):
+        raise ValueError('Invalid through-bent stock or mortise')
+    d, t = depth/2, tongue/2
+    plan = [(-half_span,-t), (-inner,-t), (-inner,-d), (inner,-d), (inner,-t),
+            (half_span,-t), (half_span,t), (inner,t), (inner,d), (-inner,d),
+            (-inner,t), (-half_span,t)]
+    tie = extrude_profile(plan, rise)
+    tie.vertices[:] = tie.vertices[:, [0, 2, 1]] * [1, 1, -1] + [0, seat+rise/2, z]
+
+    def post(left):
+        # Walk a closed circuit: outer skin, end ring, tunnel, end ring.
+        vertices, faces = [], []
+        for x, low, high, r in ((left, foot, head, d), (left+post_width, foot, head, d),
+                                (left+post_width, seat, seat+rise, t), (left, seat, seat+rise, t)):
+            start = len(vertices)
+            vertices.extend([(x,low,z-r), (x,high,z-r), (x,high,z+r), (x,low,z+r)])
+            for i in range(4):
+                a, b = start+i, start+(i+1)%4
+                c, e = (b+4)%16, (a+4)%16
+                faces.extend([(a,b,c), (a,c,e)])
+        return trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
+
+    return post(-half_span), post(inner), tie

@@ -15,6 +15,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 import math
 from functools import cache
+from itertools import pairwise
 import random
 
 import numpy as np
@@ -46,9 +47,9 @@ class Form:
 
 # Architect modules in catalog order. A new tradition is one module and one name here.
 ARCHITECTS = ("castle", "egyptian", "mesoamerican", "pagoda", "chinese", "dravidian", "stave", "sahelian", "inka",
-              "khmer", "swahili", "minangkabau", "chacoan", "brutalist", "byzantine",
+              "khmer", "swahili", "minangkabau", "chacoan", "brutalist", "byzantine", "andalusi", "ottoman", "kalinga",
               "mesopotamian", "stupa", "muscovite", "zimbabwe", "lalibela", "artdeco", "geodesic", "tibetan",
-              "mughal", "fantasy", "rainwright", "germancastles")
+              "mughal", "fantasy", "rainwright", "railway", "pumphouse", "precast", "corbel", "boardwalk", "latticecourt", "northlight", "venetian", "streamline", "saltbox", "caravanserai", "shotgun", "tithebarn", "chalet", "turfhouse", "catalancellar", "coveredbridge", "iban", "lighthouse", "belfast", "castiron", "roundbarn", "alsatian", "horreum", "insula", "romanesque", "hammerhall", "circus", "romanbridge", "machiya", "canalhouse", "trullo", "oast", "basilica", "cliff_abbey", "badgir", "staddle", "cistern", "azekura", "loggia", "campanile", "hypocaust", "tinos", "poldermill", "horreo", "gassho", "broch", "macellum", "naust", "nilometer", "najdi", "castellum", "columbarium", "taberna", "latrina", "triumphal", "cloister", "chapterhouse", "flyingbuttress", "machicolation", "nymphaeum", "theater", "ribvault", "atrium", "wheelwindow", "bellcote", "pompeianstreet", "visstair", "peristyle", "spicatum", "sectile", "choirscreen", "cloaca", "crowstep", "lychgate", "muralgallery", "cetaria", "natatio", "sedilia", "pistrinum", "figlina", "tessellatum", "reticulatum", "furnus", "piscina", "drawwell", "bellframe", "exedra", "nightstair", "portcullis", "prostyle", "dovecote", "markethall", "marketcross", "tholos", "lavabo", "icehouse", "orangery", "mithraeum", "warminghearth", "triforium", "windowbay", "garderobe", "aqueduct", "citadel_bridge", "africanum", "battlement", "archivolt", "fanvault", "oratory", "butterfly", "cloisonne", "torii", "tetrapylon", "chevronportal", "ditchbridge", "quay", "cruckbarn", "padippura", "sebil", "shoro", "toplar", "nagayamon", "hoarding", "canalbridge", "joglo", "maru", "smokesauna", "mansard", "capegable", "florentine", "puebloterrace", "kallanka", "roundtower", "gallarija", "riad", "santorini", "prairie", "signalbox", "kura", "stoa", "alang", "tulou", "pati", "rorbu", "dogtrot", "blackhouse", "tobaccobarn", "musgum", "chickee", "pamiri", "laesoe", "trabucco", "noria", "ger", "octagonhouse", "bankbarn", "fronton", "limonaia", "okinawa", "cornishengine", "lavoir", "gradierwerk", "squero", "crannog", "yatsuhashi", "gujaratvav", "agadir", "sfbay", "nalukettu", "svantower", "stolp", "putuco", "hjell", "clapper", "limekiln", "clickmill", "ophaalbrug", "bisse", "baltard", "charleston", "ganki", "dugmeli", "wealden", "palafito", "bologna", "queenslander", "tuye", "bure", "bryggen", "girna", "njalla", "sanaa", "raccard", "tighremt", "funaya", "toda", "darbazi", "maramures", "caserio", "chullpa", "longhouse", "barraca", "rustico", "dammuso", "santana", "longere", "engadine", "batak", "qufl", "nuraghe", "redriver", "djerba", "umgebinde", "canarian", "zaanse", "niashouse", "piedmulet", "lagar", "yakhchal", "fishingstage", "orkneycairn", "palmhouse", "yagura", "bentar", "shaker", "reykjavik", "haubarg", "telemarkloft", "palheiro", "bahaybato", "connectedfarm", "quonset", "boyko", "palloza", "bressan", "adobemission", "amphitheatre", "flavian", "wheelhouse", "bandstand", "pataka", "crinklecrankle", "iglu", "coolingtower", "crescent", "bottleoven", "woolshed", "bermuda", "chiloe", "grainelevator", "chhatri", "hammam", "pigeontower", "avalanchegallery", "cycladicmill", "milangalleria", "aframe", "fagus", "rong", "danishroundchurch", "giyofu", "mayahouse", "diaolou", "haidaplank", "mudhif", "railwatertower", "saltpan", "gingang", "charcoalkiln", "hjallur", "roundhouse", "pressoir", "gavit", "gasholder", "stonepagoda", "casone", "corncrib", "asbad", "cabshelter", "balagan", "waag", "barchessa", "ivatan", "springhouse", "luhtiaitta", "bandeirista", "yali", "noborigama", "quarryrow", "baltimorerow", "ifugao", "tukul", "wharenui", "lunenburg", "creolecottage", "sugarshack", "watchmakers", "boomtown", "provencalmas", "guimard", "miamideco", "chicagoschool", "rett", "germancastles")
 
 
 @cache
@@ -83,7 +84,10 @@ def roll_request(product, seed, *, variant=None, detail=None):
     if variant not in (None, "auto", "random", *form.variants):
         raise ValueError(f"{form.name} variant must be one of {', '.join(form.variants)}")
     rng = random.Random(f"{form.name}:{seed}:controls")
-    controls = module.random_controls(form.name, rng)
+    if variant in form.variants and hasattr(module, 'controls_for_variant'):
+        controls = module.controls_for_variant(form.name, rng, variant)
+    else:
+        controls = module.random_controls(form.name, rng)
     selected = variant if variant in form.variants else controls.get("variant") or rng.choice(form.variants)
     for name in ("bays", "levels"):
         if name not in form.controls:
@@ -229,6 +233,36 @@ class Voids:
 
 def clamp(value, low, high):
     return max(low, min(high, value))
+
+
+def slab_joints(start, end, module):
+    """Shared setting-out marks for a modular slab and its supporting courses."""
+    count = max(1, math.ceil((end-start)/module - 1e-9))
+    return [start + (end-start)*i/count for i in range(count+1)]
+
+
+def slab_pieces(tile, cutouts):
+    """Subtract rectangular footprints from one module without moving its joints."""
+    pieces = [tile]
+    for left, right, front, back in cutouts:
+        remaining = []
+        for x0, x1, z0, z1 in pieces:
+            a, b = max(left, x0), min(right, x1)
+            c, d = max(front, z0), min(back, z1)
+            if a >= b or c >= d:
+                remaining.append((x0, x1, z0, z1))
+                continue
+            # Full-length sides, then only the middle strip ahead and behind.
+            if a-x0 > 1e-9:
+                remaining.append((x0, a, z0, z1))
+            if x1-b > 1e-9:
+                remaining.append((b, x1, z0, z1))
+            if c-z0 > 1e-9:
+                remaining.append((a, b, z0, c))
+            if z1-d > 1e-9:
+                remaining.append((a, b, d, z1))
+        pieces = remaining
+    return pieces
 
 
 def rotation(angle, cx=0.0, cz=0.0):
@@ -382,6 +416,19 @@ class Composer:
                 mesh = box_mesh(stone.position, stone.dimensions)
                 mesh.vertices = warp(np.asarray(mesh.vertices))
                 self.stone(role, mesh, host, stone.course, **params)
+        return host
+
+    def profile_wall(self, role, outline, axis, cross, thickness, **params):
+        """Lay level beds and cut the head stones to a sloping roof, not sheared courses."""
+        from .masonry import course_profile_tiles
+
+        host = self.host(role)
+        for mesh, course, index in course_profile_tiles(outline, thickness, self.grade):
+            if axis == 'z':
+                mesh.apply_transform([[0, 0, -1, cross], [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1]])
+            else:
+                mesh.apply_translation((0, 0, cross))
+            self.stone(role, mesh, host, course, stone_index=index, axis=axis, **params)
         return host
 
     def shell(self, role, x0, x1, z0, z1, y0, y1, thickness, openings=None, faces="fblr",
@@ -610,8 +657,16 @@ class Composer:
                            (side * outer, spring + yb)]
                 polygon = [p for i, p in enumerate(polygon)
                            if i == 0 or math.dist(p, polygon[i - 1]) > 1e-6]
-                self.stone(role, oriented_profile(polygon, thickness, axis, along, cross), host, band,
-                           **{"register": "spandrel", **extra, **params})
+                # The last beds above broad arches can span the full radius.
+                # Cut these spandrels vertically as well as in level courses.
+                from .masonry import _clip_vertical_band
+                count_x = math.ceil((outer - xb) / MAX_STRETCHER)
+                step = (outer - xb) / count_x
+                for j in range(count_x):
+                    lo = min(side * xb, side * outer) + j * step
+                    piece = polygon if count_x == 1 else _clip_vertical_band(polygon, lo, lo + step)
+                    self.stone(role, oriented_profile(piece, thickness, axis, along, cross), host, band,
+                               **{"register": "spandrel", **extra, **params})
 
     def crenellate(self, role, axis, a0, a1, cross, y, thickness, merlon=1.3, crenel=0.7, height=0.9,
                    **params):
@@ -627,25 +682,25 @@ class Composer:
             self.ashlar(role, position, dims, axis=axis, **params)
         return gaps + 1
 
-    def slab(self, role, x0, x1, z0, z1, y0, y1, module=1.2, warp=None, **params):
-        """A thin layer cut into plan modules: paving, decking, roof sheets."""
+    def slab(self, role, x0, x1, z0, z1, y0, y1, module=1.2, warp=None, *, cutouts=(), **params):
+        """Modular paving, decking or sheets. Cut (x0,x1,z0,z1) holes before warp."""
         host = self.host(role)
-        nx, nz = (max(1, int(math.ceil((b - a) / module - 1e-9))) for a, b in ((x0, x1), (z0, z1)))
-        for i in range(nx):
-            for j in range(nz):
-                xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
-                za, zb = z0 + (z1 - z0) * j / nz, z0 + (z1 - z0) * (j + 1) / nz
-                center, dims = ((xa + xb) / 2, (y0 + y1) / 2, (za + zb) / 2), (xb - xa, y1 - y0, zb - za)
-                if warp is None:
-                    self.add(role, center, dims, host_id=host, **params)
-                else:
-                    mesh = box_mesh(center, dims)
-                    mesh.vertices = warp(np.asarray(mesh.vertices))
-                    self.mesh(role, mesh, host_id=host, **params)
+        cutouts = tuple(cutouts)
+        zs = slab_joints(z0, z1, module)
+        for xa, xb in pairwise(slab_joints(x0, x1, module)):
+            for za, zb in pairwise(zs):
+                for a, b, c, d in slab_pieces((xa, xb, za, zb), cutouts):
+                    center, dims = ((a + b) / 2, (y0 + y1) / 2, (c + d) / 2), (b - a, y1 - y0, d - c)
+                    if warp is None:
+                        self.add(role, center, dims, host_id=host, **params)
+                    else:
+                        mesh = box_mesh(center, dims)
+                        mesh.vertices = warp(np.asarray(mesh.vertices))
+                        self.mesh(role, mesh, host_id=host, **params)
         return host
 
     def roof_plane(self, role, corners, thickness=.06, course=.45, piece=2.4, rafter=None,
-                   spacing=.9, section=(.12, .2), **params):
+                   spacing=.9, section=(.12, .2), underlay_depth=0., **params):
         """One flat roof plane made the way a roof is made: rafters, then a covering laid in courses.
 
         ``corners`` are the outer face of the plane, three or four points in
@@ -653,6 +708,7 @@ class Composer:
         that face in courses that run along the eave, each cut into pieces no
         longer than ``piece``. With a ``rafter`` role, rafters of ``section``
         (width, depth) run up the slope under the covering at ``spacing``.
+        ``underlay_depth`` reserves space below the covering for separate battens.
         Nothing is laid outside the corners, so the plane keeps its outline.
         """
         points = np.asarray(corners, dtype=float)
@@ -717,7 +773,8 @@ class Composer:
                 if not stick:
                     continue
                 for va, vb in spans(min(q[1] for q in stick), max(q[1] for q in stick), 12.):
-                    solid(rafter, clip(stick, 1, va, vb), thickness, thickness + depth, frame, unit="rafter")
+                    solid(rafter, clip(stick, 1, va, vb), thickness + underlay_depth,
+                          thickness + underlay_depth + depth, frame, unit="rafter")
         return host
 
     def member(self, role, x0, x1, y0, y1, z0, z1, block_type="CUBE", **params):

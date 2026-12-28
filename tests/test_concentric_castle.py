@@ -1,0 +1,259 @@
+from collections import Counter
+import pytest
+
+from core.architecture.concentric_castle import Bounds, approach, build_document, patrols
+
+
+@pytest.fixture(scope='module')
+def parts():
+    return build_document().placements
+
+
+def test_circuits_and_broken_decks(parts):
+    boxes = list(map(Bounds.of, parts))
+    assert len(boxes) >= 10000
+    assert not list(patrols(boxes))
+    for y in (6, 11):
+        i = next(i for i, p in enumerate(parts) if p.role == 'chamber_board'
+                 and abs(boxes[i].high[1]-y) < 1e-6)
+        assert len(list(patrols(boxes[:i]+boxes[i+1:]))) == 1
+    assert not list(approach(boxes))
+    i = next(i for i, p in enumerate(parts) if p.role == "bridge")
+    assert len(list(approach(boxes[:i]+boxes[i+1:]))) == 1
+
+
+def test_vault_keys(parts):
+    keys = Counter((p.parameters['vault'], p.parameters['bay']) for p in parts
+                   if 'vault' in p.parameters and p.parameters.get('keystone'))
+    expected = {('cistern', (i, j)) for i in range(4) for j in range(22)}
+    assert keys == Counter(expected | {('chapel', i) for i in range(24)})
+
+
+def test_great_tower(parts):
+    from core.architecture.donjon import broken
+    boxes = list(map(Bounds.of, parts))
+    assert not list(broken(boxes))
+    expected = Counter((base, j) for base in (0, 11) for j in range(25))
+
+    def crowns(stones):
+        return Counter(p.parameters['barrel'] for p in stones
+                       if 'barrel' in p.parameters and p.parameters.get('keystone'))
+
+    assert crowns(parts) == expected
+    assert crowns([p for p in parts if p.parameters.get('barrel') != (11, 12)]) != expected
+    damaged = [b for b, p in zip(boxes, parts) if p.parameters.get('rise') != 30]
+    assert len(list(broken(damaged))) == 4
+    assert len(list(broken(boxes+[Bounds((-1, 23, 18.5), (1, 24, 19.4))]))) == 1
+
+
+def test_winch_houses(parts):
+    from core.architecture.scarp import faults
+    boxes = list(map(Bounds.of, parts))
+    assert not list(faults(boxes))
+    def keys(stones):
+        return Counter(p.parameters['winch_vault'] for p in stones
+                       if 'winch_vault' in p.parameters and p.parameters.get('keystone'))
+    assert keys(parts) == Counter((s, j) for s in (-1, 1) for j in range(5))
+    assert keys([p for p in parts if p.parameters.get('winch_vault') != (1, 2)]) != keys(parts)
+    for s in (-1, 1):
+        for run in ('haul', 'drop'):
+            links = [p.parameters['link'] for p in parts if p.parameters.get('tackle') == (s, run)]
+            assert len(links) >= 4 and links == list(range(len(links)))
+        # A jam below the weight also blocks the service route.
+        for x, z, count in ((s*4.95, -45.35, 1), (s*6.7, -43.68, 2), (s*8, -44, 1)):
+            assert len(list(faults(boxes+[Bounds((x-.2, 1.4, z-.2), (x+.2, 1.8, z+.2))]))) == count
+    assert len(list(faults([b for b in boxes if b.high[1] != -4]))) == 2
+
+
+def test_soldiers_gallery(parts):
+    from core.architecture.garrison import faults
+    boxes = list(map(Bounds.of, parts))
+    assert not list(faults(boxes))
+    def ribs(ps):
+        return Counter(p.parameters['diagonal'] for p in ps if 'diagonal' in p.parameters)
+    assert ribs(parts) == Counter((z,s,i) for z in (-4,0,4) for s in (-1,1) for i in range(20))
+    assert ribs([p for p in parts if p.parameters.get('diagonal') != (4,1,8)]) != ribs(parts)
+    assert sorted(p.parameters['ward_bed'] for p in parts if 'ward_bed' in p.parameters
+                  and p.parameters.get('keystone')) == list(range(10))
+    for key, value in [('causeway', True), ('loft_rise', 9)]:
+        assert list(faults([b for b,p in zip(boxes,parts) if p.parameters.get(key) != value]))
+    for x,y,z in [(5,1,-17),(13,1,-11),(15,3,-13),(12,4,-17)]:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_foregate(parts):
+    from core.architecture.foregate import intact, faults
+    assert intact(parts)
+    boxes = list(map(Bounds.of,parts))
+    assert not list(faults(boxes))
+    for key in ('fore_ring','hood','bracket','reveal','fore_step','throat'):
+        i = next(i for i,p in enumerate(parts) if key in p.parameters
+                 and (key != 'fore_ring' or p.parameters.get('keystone')))
+        assert not intact(parts[:i]+parts[i+1:])
+        if key == 'fore_step':
+            assert list(faults(boxes[:i]+boxes[i+1:]))
+    for x,y,z in [(-25,6,-77.3),(-11,1,-87),(-18.7,5,-88.8),(-14,1,-82),(-22,8,-87)]:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_marshal_cross(parts):
+    from core.architecture.wardways import faults
+    boxes = list(map(Bounds.of, parts))
+    assert not list(faults(boxes))
+    def keys(ps):
+        return Counter(p.parameters['street_ring'] for p in ps
+                       if 'street_ring' in p.parameters and p.parameters.get('keystone'))
+    assert keys(parts) == Counter((axis,i) for axis,n in [('x',24),('z',16)] for i in range(n))
+    assert keys([p for p in parts if p.parameters.get('street_ring') != ('x',8)]) != keys(parts)
+    for street in ('spine','cross','upper','sortie','lower'):
+        assert list(faults([b for b,p in zip(boxes,parts) if p.parameters.get('street') != street]))
+    for x,y,z in [(0,1,-8),(-9,1,-17),(-2.7,1,-34),(-19,11,8.4),(-33,6,4.6)]:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_siege_cistern(parts):
+    from core.architecture.siege_cistern import faults
+    boxes = list(map(Bounds.of, parts))
+    assert not list(faults(boxes))
+    for key, expected in [('bailiff_ring', range(25)),
+                          ('throat_ring', [(i,j) for i in range(4) for j in range(-6,0)
+                                           if i in (1,2) or j not in (-4,-3)])]:
+        def keys(ps):
+            return Counter(p.parameters[key] for p in ps if key in p.parameters
+                           and p.parameters.get('keystone'))
+        assert keys(parts) == Counter(expected)
+        i = next(i for i,p in enumerate(parts) if key in p.parameters and p.parameters.get('keystone'))
+        assert keys(parts[:i]+parts[i+1:]) != Counter(expected)
+    for key, value in [('jetty',2), ('descent',13), ('descent',24)]:
+        assert list(faults([b for b,p in zip(boxes,parts) if p.parameters.get(key) != value]))
+    for x,y,z in [(-7.5,-6,-7),(7.5,.4,-7),(-13,-1,-12.5),(1,-4,-12.5),(2.5,-4,-10.5)]:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_spur(parts):
+    from core.architecture.horse_gate import faults
+    boxes = list(map(Bounds.of, parts))
+    assert not list(faults(boxes))
+
+    def crowns(ps):
+        return Counter(p.parameters['spur'] for p in ps
+                       if 'spur' in p.parameters and p.parameters.get('keystone'))
+
+    expected = Counter((s,i) for s in (-1,1) for i in range(24))
+    assert crowns(parts) == expected
+    for tag in [(-1,9),(1,23)]:
+        i = next(i for i,p in enumerate(parts) if p.parameters.get('spur') == tag
+                 and p.parameters.get('keystone'))
+        assert crowns(parts[:i]+parts[i+1:]) != expected
+    for key,value in [('hoof',(-1,8,1)),('hoof',(1,19,2)),('bascule',18)]:
+        assert list(faults([b for p,b in zip(parts,boxes) if p.parameters.get(key) != value]))
+    for x,y,z in [(-18,-3,-94),(-18,1,-102),(-23,2,-100),(-13,0,-108),
+                  (-24,-.4,-119),(-13,-2,-117)]:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_collar(parts):
+    from core.architecture.water_gate import faults, intact
+    boxes = list(map(Bounds.of, parts))
+    assert not (errors := list(faults(boxes))), errors[:4]
+    assert intact(parts)
+    for tag in ('sea_ring', 'look_ring', 'sea_rise', 'tackle'):
+        lost = next(p for p in parts if tag in p.parameters and
+                    (not tag.endswith('ring') or p.parameters.get('keystone')) and
+                    (tag != 'tackle' or p.parameters[tag] == (1,'boom')))
+        assert not intact([p for p in parts if p is not lost])
+    for tag, value in [('strand',(6,9)), ('sea_rise',(-1,21))]:
+        assert list(faults([b for b,p in zip(boxes,parts) if p.parameters.get(tag) != value]))
+    for x,y,z in [(-3,1,45),(3,-2,39),(0,-1,36),(8,4,32),(-10,7,43),
+                  (10,7,47),(0,7,45),(-3,0,32),(3,0,31)]:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_solar(parts):
+    from core.architecture.solar import faults, intact
+    boxes = list(map(Bounds.of, parts))
+    assert not (errors := list(faults(boxes))), errors
+    assert intact(parts)
+    for n in (0,1):
+        lost = next(p for p in parts if p.parameters.get('solar_ring') == (n,17)
+                    and p.parameters.get('keystone'))
+        assert not intact([p for p in parts if p is not lost])
+        assert list(faults([b for p,b in zip(parts,boxes) if p.parameters.get('solar_deck') != n]))
+    for tag,value in [('solar_hood',(1,3)),('privy',0),('hearth',1),('solar_stack',8)]:
+        assert not intact([p for p in parts if p.parameters.get(tag) != value])
+    for x,y,z in [(-16.2,-1,2),(-16.2,6,5),(-16.2,15,8),(-16.2,24,11),
+                  (-9,1,-2),(-9,12,-2),(-9,23,-2),(-14,12,5),(-14,1,8)]:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_remount(parts):
+    from core.architecture.remount import faults, intact
+    yard = [p for p in parts if p.position[2] < -120]
+    boxes = list(map(Bounds.of, yard))
+    assert intact(yard)
+    assert not (errors := list(faults(boxes))), errors[:5]
+    for tag in ('stable_ring','road_arch','stall_wall','manger','hay_road'):
+        lost = next(p for p in yard if tag in p.parameters and
+                    (tag in ('manger','hay_road') or p.parameters.get('keystone')))
+        assert not intact([p for p in yard if p is not lost])
+    for tag,value in [('hay_road',(12,2)),('hay_turn',True),('hay_floor',11),('hay_floor',-11)]:
+        assert list(faults([b for p,b in zip(yard,boxes) if p.parameters.get(tag) != value]))
+    for x,y,z in [(-18,2,-133),(-18,-2,-138),(-7,5,-135),(-29,5,-155),
+                  (-26,-2,-130.5),(-10,-2,-151.5),(-7,-2,-156),(-23,-1,-121)]:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_manchet(parts):
+    from core.architecture.bakehouse import intact, faults
+    yard = [p for p in parts if p.position[2] < -159]
+    boxes = list(map(Bounds.of,yard))
+    assert len(yard) > 10000 and intact(yard)
+    assert not (errors := list(faults(boxes))), errors[:3]
+    for p in yard:
+        d = p.parameters
+        if d.get('keystone') and any(t in d for t in ('bake_key','flour_key','apron')):
+            assert not intact([q for q in yard if q is not p])
+    for tag,value in [('sole',4),('dole',11),('turning',True),('cart',(14,2))]:
+        assert list(faults([b for p,b in zip(yard,boxes) if p.parameters.get(tag)!=value]))
+    probes = [(-29,-2,-180),(-7,5,-179),(-18,1,-178),(-20,5,-201),(-9,-2,-205)]
+    for x in (-30,-22,-14,-6):
+        probes.extend([(x,-1.9,-208),(x,-1,-212.8),(x,7,-213.3)])
+    for x,y,z in probes:
+        assert list(faults(boxes+[Bounds((x,y,z),(x+.15,y+.15,z+.15))]))
+
+
+def test_chainhaven(parts):
+    from core.architecture.chainhaven import intact, faults
+    local = [p for p in parts if p.position[2]>38]
+    boxes = list(map(Bounds.of,local))
+    assert intact(local)
+    assert not (errors := list(faults(boxes))), errors[:4]
+    for p in local:
+        d = p.parameters
+        if ('haven_ring' in d and d.get('keystone') or 'sinker' in d or 'sheave' in d
+                or 'quay_step' in d or 'tackle' in d and d['tackle'][1]!='boom'):
+            assert not intact([q for q in local if q is not p])
+    for s in (-1,1):
+        for tag,key in [('quay',s),('quay_step',(s,12,1))]:
+            assert list(faults([b for p,b in zip(local,boxes) if p.parameters.get(tag)!=key]))
+        for u,y,z in [(16,7,43),(16,4,49),(16,1,61),(13.5,1,66),(10.72,.6,71),
+                      (16,1,71),(19.45,1,74),(10,1,82),(3,-2,58),(3,-2,80)]:
+            x = s*u
+            assert list(faults(boxes+[Bounds((x,y,z),(x+.1,y+.1,z+.1))]))
+
+
+def test_steinkran(parts):
+    from core.architecture.kran import intact, faults
+    local = [p for p in parts if p.position[0]>18 and 3<p.position[2]<21]
+    boxes = list(map(Bounds.of,local))
+    assert not (errors := list(faults(boxes))), errors
+    critical = [p for p in local if any(k in p.parameters for k in ('drive','lift_step','tackle'))
+                or 'kran_ring' in p.parameters and p.parameters.get('keystone')]
+    assert intact(critical)
+    for lost in critical:
+        assert not intact([p for p in critical if p is not lost])
+    for tag,key in [('landing',True),('towpath',True),('span_floor',36),('span_floor',22),('passage',22),('passage',36)]:
+        assert list(faults([b for p,b in zip(local,boxes) if p.parameters.get(tag)!=key]))
+    for x,y in [(21,12),(23,11),(28,9),(32,7),(35,7),(38,7),(42,7),(51,7),
+                (46,-7),(46,5),(46,8),(48,1),(53,-8),(63,-8),(24,1),(28,1),(32,1),(38,1)]:
+        assert list(faults(boxes+[Bounds((x,y,12),(x+.1,y+.1,12.1))]))

@@ -80,3 +80,108 @@ def test_short_interior_joist_and_raised_board_are_not_a_level_deck():
         p.position = x, y + sign * .01, z
         p.dimensions = w, h + sign * .02, d
         assert 'chamber_floor' in failures(parts)
+
+
+def test_grille_requires_seated_head_guides_and_clear_passage():
+    parts = gate()
+    assert not failures(parts)
+    for role in ('gate_guide', 'gate_header', 'portcullis'):
+        member = next(p for p in parts if p.role == role)
+        assert 'raised_grille' in failures([p for p in parts if p is not member])
+    pale = next(p for p in parts if p.role == 'portcullis')
+    x, y, z = pale.position
+    pale.position = x, y - .8, z
+    assert 'raised_grille' in failures(parts)
+
+
+def test_reloaded_ward_gate_rejects_a_dropped_grille(tmp_path):
+    import numpy as np
+    import trimesh
+    from core.architecture.io import export_mesh_artifact
+
+    result = build(BuildRequest(product='norman-castle', variant='drum-towers', seed=13,
+                                detail='concept', parameters={'variation': 0}))
+    assert result.quality.status == 'pass'
+    scene = trimesh.load_scene(export_mesh_artifact(result.scene, tmp_path / 'ward.glb'), process=False)
+
+    def blocks_gate(vertices):
+        low = np.maximum(vertices.min(0), [-.75, .01, -30])
+        high = np.minimum(vertices.max(0), [.75, 2.1, -19])
+        return np.all(high - low > 1e-5)
+
+    boxes, courses = [], []
+    dropped = []
+    for node in scene.graph.nodes_geometry:
+        matrix, key = scene.graph[node]
+        vertices = trimesh.transform_points(scene.geometry[key].vertices, matrix)
+        assert not blocks_gate(vertices), node
+        boxes.append([vertices.min(0), vertices.max(0)])
+        if '.ward_step.' in node:
+            courses.append(boxes[-1])
+        if '.portcullis.' in node:
+            dropped.append(blocks_gate(vertices - [0, .9, 0]))
+    assert any(dropped)
+    low, high = np.array(boxes).transpose(1, 0, 2)
+    assert len(courses) == 210
+    # Sweep both timber decks and all four returns through the breastwork.
+    for sign in (-1, 1):
+        for x0, x1, z0, z1 in ((15.764, 16.964, -4.698, 4.698),
+                               (16.364, 19.314, 3.498, 4.698),
+                               (16.364, 19.314, -4.698, -3.498)):
+            left, right = sorted((sign * x0, sign * x1))
+            overlap = np.minimum(high, [right, 9.94, z1]) - np.maximum(low, [left, 7.84, z0])
+            assert not (overlap > 1e-4).all(1).any()
+    # Sweep each exposed tread and its level turn on the reloaded solid bounds.
+    for a, b in courses:
+        axis = 0 if a[2] > 22 else 2
+        end = b.copy()
+        if b[1] < 7.84 - 1e-4:
+            end[axis] = a[axis] + .30
+        else:
+            cross = 2 - axis
+            a = a.copy()
+            if a[cross] < 0:
+                a[cross] -= 1.1
+            else:
+                end[cross] += 1.1
+        floor = [a[0], b[1], a[2]]
+        end[1] += 2.1
+        assert not (np.minimum(high, end) - np.maximum(low, floor) > 1e-4).all(1).any()
+
+
+def test_ward_flights_need_bearing_and_an_open_turn():
+    for variant in ('square-towers', 'drum-towers'):
+        c = Castle(BuildRequest(product='norman-castle', variant=variant, detail='concept',
+                                parameters={'variation': 0}))
+        c.compose()
+        parts = c.placements
+        steps = [p for p in parts if p.role == 'ward_step']
+        assert len({p.parameters['flight'] for p in steps}) == 5
+        assert 'ward_access' not in failures(parts)
+        assert 'ward_access' in failures([p for p in parts if p is not steps[10]])
+        deleted = steps[-1].parameters['flight']
+        assert 'ward_access' in failures([p for p in parts if p.parameters.get('flight') != deleted])
+        landing = steps[-1]
+        plug = deepcopy(next(p for p in parts if p.role == 'parapet'))
+        x, y, z = landing.position
+        plug.position = x, y + .3, z + .85
+        plug.dimensions = 1.3, .5, .4
+        assert 'ward_access' in failures(parts + [plug])
+
+
+def test_mural_gallery_requires_seats_boards_and_open_returns():
+    for variant in ('square-towers', 'drum-towers'):
+        c = Castle(BuildRequest(product='norman-castle', variant=variant, detail='concept',
+                                parameters={'variation': 0}))
+        c.compose()
+        parts = c.placements
+        beams = [p for p in parts if p.role == 'gallery_girder']
+        assert len(beams) == 4
+        assert 'mural_gallery' not in failures(parts)
+        for role in ('gallery_girder', 'gallery_board', 'gallery_pier'):
+            lost = next(p for p in parts if p.role == role)
+            assert 'mural_gallery' in failures([p for p in parts if p is not lost])
+        plug = deepcopy(next(p for p in parts if p.role == 'parapet'))
+        plug.position = -18.1, 8.1, 4.1
+        plug.dimensions = 3, .5, .8
+        assert 'mural_gallery' in failures(parts + [plug])

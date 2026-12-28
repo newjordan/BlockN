@@ -1784,6 +1784,20 @@ def _kind(name: str):
 for _name in ("tower", "workshop", "windmill", "mine"):
     BLOCK_PRODUCTS[_name] = _kind(_name)
 
+def _styled_house(tradition: str, purpose: str):
+    def make(player: Any, seed: int) -> BlockBuild:
+        from . import blockstyles
+        return blockstyles.build(tradition, purpose, player, seed)
+    return make
+
+
+BLOCK_PRODUCTS.update({
+    "aegean-cottage": _styled_house("aegean", "cottage"),
+    "dutch-canal-house": _styled_house("dutch-golden-age", "merchant-house"),
+    "persian-court-house": _styled_house("persian", "courtyard-house"),
+    "japanese-minka": _styled_house("japanese-minka", "minka"),
+})
+
 # Mesh-mode product names that block mode answers for.
 BLOCK_ALIASES = {
     "norman-castle": "castle",
