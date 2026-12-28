@@ -46,6 +46,9 @@ def lodge(c):
                     lay('foot',5.85*s,v+.68*k,.45,.84,.32,.67)
                 lay('bank',5.85*s,v,1.12,1,2.1,.2,'pier_capital')
                 lay('blank',5.85*s,v,1.32,.65,1.2,.32)
+            if s == 1 and j == 5:
+                c.window('nave_arcade',X+7,DECK,Z+v,4,12-DECK,.76,pi/2,glazed=False)
+                continue
             lay('sill',7*s,v,DECK,.76,4,1,'sill')
             c.window('clerestory_frame',X+7*s,DECK+1,Z+v,4,4.07,.76,pi/2,lights=3)
         lay('cornice',7.19*s,12,3.45,.38,24,DECK-3.45)
@@ -87,6 +90,8 @@ def lodge(c):
     for s in (-1,1):
         lay('eave',7.19*s,12,12,.38,24,3)
         c.plate('nave_roof',[(0,12.9),(7.7*s,3),(7.7*s,2.6),(0,12.5)],25.6,X,12,Z+12)
+    from .lewis import works
+    works(c)
     # Two concentric archivolt patterns laid out horizontally on the lodge floor.
     for r in (3,3.55):
         for i,(a,b) in enumerate(zip(*[pointed_arc(r,r*1.4,10)[k:] for k in (0,1)])):

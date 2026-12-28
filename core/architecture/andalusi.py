@@ -58,7 +58,7 @@ FORMS = {form.name: form for form in (
          "Andalusi hypostyle mosque: two tiers of arches over a forest of columns, a court, a square minaret",
          (26, 40, 38), ("cordoba", "maqsura", "almanzor"),
          frozenset({"column_shaft", "arcade_arch", "beam", "minaret_wall", "mihrab"}),
-         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe"),
+         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka"),
          rules={"bays": [7, 19], "bays_step": 2, "bays_meaning": "odd number of naves across the prayer hall",
                 "levels": [4, 10], "levels_meaning": "bays each nave runs from the court to the qibla wall",
                 "width": [12, 64], "height": [26, 62], "depth": [20, 72],
@@ -150,6 +150,12 @@ class Mosque(Coursed):
         azud = self.request.parameters.get("azud")
         silk = self.request.parameters.get("harir")
         tank = self.request.parameters.get("aljibe")
+        paper = self.request.parameters.get("waraq")
+        mint = self.request.parameters.get("sikka")
+        if mint and (paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
+            raise ValueError("Sikka requires the east outlet")
+        if paper and (tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
+            raise ValueError("Waraq requires the east outlet")
         if tank and (silk or azud or palace or self.request.parameters.get("dyeworks")):
             raise ValueError("Aljibe requires the east outlet")
         if silk and (azud or palace or self.request.parameters.get("dyeworks")):
@@ -158,14 +164,20 @@ class Mosque(Coursed):
             raise ValueError("Azud requires the east outlet")
         if palace and self.request.parameters.get("dyeworks"):
             raise ValueError("Mirage and Indigo occupy the same aqueduct outlet")
-        lift = tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
+        lift = mint or paper or tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
         if self.request.parameters.get("watercourt") or lift:
             from .watercourt import build_court
             build_court(self)
             if lift:
                 from .albolafia import build_noria
                 build_noria(self)
-                if tank:
+                if mint:
+                    from .sikka import compose
+                    compose(self)
+                elif paper:
+                    from .waraq import compose
+                    compose(self)
+                elif tank:
                     from .aljibe import compose
                     compose(self)
                 elif silk:
@@ -598,14 +610,24 @@ def rule_checks(document, form):
     azud = document.request.parameters.get("azud")
     silk = document.request.parameters.get("harir")
     tank = document.request.parameters.get("aljibe")
+    paper = document.request.parameters.get("waraq")
+    mint = document.request.parameters.get("sikka")
     dye = document.request.parameters.get("dyeworks")
     palace = document.request.parameters.get("mirage")
-    lift = tank or silk or azud or palace or document.request.parameters.get("noria") or dye
+    lift = mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
     if lift:
         from .albolafia import RISE, intact, faults
         m = Mosque(document.request)
         m.plan()
         m.y_f += RISE
+        if mint:
+            from . import sikka
+            ok = sikka.intact(placements) and not any(sikka.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("sikka", ok, "Mint connected.", "Lost drive, dome, arch or passage.", [])
+        if paper:
+            from . import waraq
+            ok = waraq.intact(placements) and not any(waraq.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("waraq", ok, "Stamp mill connected.", "Lost drive, dome, arch or passage.", [])
         if tank:
             from . import aljibe
             ok = aljibe.intact(placements) and not any(aljibe.faults(m, [(_lo(p), _hi(p)) for p in placements]))

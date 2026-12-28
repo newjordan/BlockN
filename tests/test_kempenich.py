@@ -160,7 +160,7 @@ def test_weinhaus_damage():
     boxes = [Bounds.of(p) for p in parts]
     assert not list(wine.faults(boxes))
     stones = [p for p in parts if wine.signature(p)]
-    assert len(stones) == 1585 and wine.intact(stones)
+    assert len(stones) == 1586 and wine.intact(stones)
     for i in range(len(stones)):
         assert not wine.intact(stones[:i]+stones[i+1:])
     for s in wine.SIDES:
@@ -178,3 +178,30 @@ def test_weinhaus_damage():
             [(62,10,6),(63,10,9),(68,7,9),(76,4,9),(82.5,4,5),(70,4,0)]]:
         z += wine.AXIS
         assert list(wine.faults(boxes+[Bounds((x,y,z),(x+.2,y+.2,z+.2))]))
+
+
+def test_federspiel_damage():
+    from dataclasses import replace
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.federspiel import route, mark, intact
+    from core.architecture.stone_routes import blocked
+
+    doc = build_document(BuildRequest(product=EIFEL,seed=41))
+    site = [p for p in doc.placements if p.position[0]>80]
+    stones = [p for p in site if mark(p)]
+    assert len(site)>10000 and len(stones)==343 and intact(stones)
+    for lost in stones:
+        assert not intact(p for p in stones if p is not lost)
+    blocks = compile_document(replace(doc,placements=site)).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    points = list(route())
+    assert not list(blocked(tri,points))
+    for x,z,y in points[::38]:
+        plug = box(extents=[.2,.2,.2]).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate((tri,plug.triangles)),[(x,z,y)]))
+    ids = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag in [('step',s,i) for s in (-1,1) for i in (0,13,26)]+[('vice',i) for i in (0,40,80)]:
+        index = next(i for i,b in enumerate(blocks) if b.parameters.get('falcon')==tag)
+        assert next(blocked(tri[ids!=index],points),None),tag

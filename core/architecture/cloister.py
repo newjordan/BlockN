@@ -212,6 +212,9 @@ def vaulted_garth(church, center, span):
                 if c.horologium:
                     from .horologium import transept
                     transept(c)
+                    if c.codex:
+                        from .codex import library
+                        library(c)
     if c.infirmary:
         from .infirmary import ward
         ward(c)

@@ -13,7 +13,7 @@ ARCHITECT = ArchitectInfo('germancastles', '1.1.0', 'German Castle Architect')
 STYLE = 'german-castles'
 BAVARIA, EIFEL, SWABIA = ('neuschwanstein-inspired-palace', 'burg-eltz-inspired-castle',
                           'hohenzollern-inspired-castle')
-KINDS = dict(press_iron='ornament',cannon="ornament",stream='ornament', pane='window', tuf='wall', leaf='ornament', gold='wall', lapis='wall', serpent='wall', basalt='floor', firebrick='wall', limestone='wall', rib='wall', web='wall', pavement='floor', casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
+KINDS = dict(myrtle='ornament', citrus='ornament', lake='ornament', press_iron='ornament',cannon="ornament",stream='ornament', pane='window', tuf='wall', leaf='ornament', gold='wall', lapis='wall', serpent='wall', basalt='floor', firebrick='wall', limestone='wall', rib='wall', web='wall', pavement='floor', casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
              spire='roof', cornice='beam', light='window', sill='beam', gable='wall',
              dress='ornament', tracery='ornament', stair='floor', framing='beam', gate='wall', curtain='wall', pinnacle='ornament')
 SUBSTANCES = dict(press_iron='wrought-iron',cannon="bell-bronze",pane='window-glass', tuf='granite', casement='oak', crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
@@ -273,6 +273,9 @@ def rule_checks(document, _form):
         from . import panzerhof
         from . import reitschule
         from . import donner
+        from . import schildrad
+        yield ("schildrad", schildrad.intact(document.placements), "Harness hall complete.",
+               "Lost proof arch, range stair, target or carousel component.", [])
         yield ("donner", donner.intact(document.placements), "Gun decks complete.",
                "Lost casemate key, lift flight, stair or gun component.", [])
         yield ("reitschule", reitschule.intact(document.placements), "Riding school complete.",
@@ -301,6 +304,12 @@ def rule_checks(document, _form):
         from . import coachcourt
         from . import lohengrin
         from . import kundry
+        from . import melusine
+        from . import echo
+        yield ("echo", echo.intact(document.placements), "Music palace complete.",
+               "Missing music arcade, barrel, stair, resonator, dais or organ fabric.", [])
+        yield ("melusine", melusine.intact(document.placements), "Terraces complete.",
+               "Missing orangery, promenade, grotto key or quay fabric.", [])
         yield ("kundry", kundry.intact(document.placements), "Fly tower complete.",
                "Missing workshop key, lift tackle, stair, costume or roof stone.", [])
         yield ('lohengrin', lohengrin.intact(document.placements), 'Cliff theatre complete.',
@@ -328,6 +337,9 @@ def rule_checks(document, _form):
         from . import wollhof
         from . import muenzhaus
         from . import weinhaus
+        from . import federspiel
+        yield ("federspiel", federspiel.intact(document.placements), "Hawking palace complete.",
+               "Lost perch, lure, key, cap or tread.", [])
         yield ("weinhaus", weinhaus.intact(document.placements), "Cellar flights, arches, casks and sluices complete.",
                "Lost wine-house key, tread, stave or trough.", [])
         yield ("muenzhaus", muenzhaus.intact(document.placements), "Bullion arcade and screw presses complete.",
