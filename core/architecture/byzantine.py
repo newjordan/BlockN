@@ -55,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
-         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea"),
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -92,7 +92,7 @@ TOL = 1e-4
 
 
 def substances_for(form):
-    return set(SUBSTANCES.values()) | {"fired-clay-brick"}
+    return set(SUBSTANCES.values()) | {"fired-clay-brick", "glazed-tile"}
 
 
 class Church(Coursed):
@@ -182,6 +182,19 @@ class Church(Coursed):
         if grain:
             from .horrea import horrea
             horrea(self)
+        mount = self.request.parameters.get('sinai', False)
+        if not isinstance(mount, bool) or (mount and (not self.triconch or baptism or port or loge or cliff or baths or grain)):
+            raise ValueError('sinai requires a free triconch forecourt')
+        if mount:
+            from .sinai import sinai
+            sinai(self)
+        arena = self.request.parameters.get('naumachia', False)
+        if not isinstance(arena, bool) or (arena and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount)))):
+            raise ValueError('naumachia requires a free triconch forecourt')
+        if arena:
+            from .naumachia import naumachia
+            naumachia(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -889,7 +902,7 @@ def choir_clear(c, boxes):
     """Check the transverse processional path and both axial lights after recentering."""
     z = -(c.z0 - c.narthex - c.outer + c.z1 + c.rb) / 2
     lo, hi = np.asarray(boxes).transpose(1, 0, 2)
-    if c.request.parameters.get("lavra"):
+    if c.request.parameters.get("lavra") or c.request.parameters.get("sinai"):
         from .meteora import DATUM
         lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
     extent = c.W / 2 + c.choir_radius
@@ -938,6 +951,16 @@ def rule_checks(document, form):
         ok = ok and choir_clear(c, [(_lo(p), _hi(p)) for p in placements])
         yield ('lateral_choirs', ok, 'Both semi-domes close over a clear cross aisle.',
                'Broken choir masonry or blocked passage or light.', [p.id for p in shells] * (not ok))
+
+        if document.request.parameters.get('naumachia'):
+            from .naumachia import intact
+            yield ('naumachia', intact(placements), 'Cavea and feeder complete.',
+                   'Broken barrel, access, imperial dome or conduit.', [])
+
+        if document.request.parameters.get('sinai'):
+            from .sinai import intact
+            yield ('sinai', intact(placements), 'Stair, water gate and stations complete.',
+                   'Lost flight, arch key, station or trough.', [])
 
         if document.request.parameters.get("horrea"):
             from .horrea import intact

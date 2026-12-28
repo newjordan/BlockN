@@ -102,7 +102,7 @@ def test_coachcourt_damage():
     assert not intact([p for p in fabric if p.parameters.get('coach_facet')!=13])
     boxes = []
     for p in parts:
-        if p.role=='crag':
+        if p.role=='crag' and 'faces' in p.parameters:
             boxes.extend(Bounds(t.min(0),t.max(0)) for t in np.asarray(vertices(p))[p.parameters['faces']] if t[:,0].max()>66)
         elif Bounds.of(p).high[0]>66:
             boxes.append(Bounds.of(p))
@@ -177,6 +177,58 @@ def test_kundry_damage():
     for s in (-1,1):
         assert not clear(boxes+[Bounds((CENTER+4*s,45,91),(CENTER+4*s+1,46,92))])
     for i in (19,36,39,58,75,78):
+        foot = paths[i]
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_melusine_damage():
+    from core.architecture.melusine import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if p.position[2]>104.4]
+    assert len(fabric)>10000 and intact(fabric)
+    tags = ('walk_shell','greenhouse','garden_step','topiary','quay','pendant','bollard')
+    keys = [p for p in fabric if p.parameters.get('garden') and p.parameters.get('keystone')]
+    assert len(keys)==228
+    relevant = keys+[p for p in fabric if p.parameters.keys() & set(tags)]
+    assert intact(relevant)
+    for lost in keys:
+        assert not intact(p for p in relevant if p is not lost)
+    for tag in tags:
+        value = next(p.parameters[tag] for p in relevant if tag in p.parameters)
+        assert not intact(p for p in relevant if p.parameters.get(tag)!=value)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>100 and p.position[1]>18 and not p.parameters.get('echo')]
+    assert clear(boxes)
+    paths = list(route())
+    assert len(paths)==176
+    for i in (0,2,15,41,67,81,83,84,97,123,149,163,165,166,168,171,174,175):
+        assert not clear(boxes+[paths[i]])
+    for i in (2,41,84,149,166,174,175):
+        foot = paths[i]
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_echo_damage():
+    from core.architecture.echo import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if p.position[2]>150.4]
+    tags = {'vessel','echo_step','orchestra','echo_shell','pipe_rank'}
+    keys = [p for p in fabric if p.parameters.get('echo') and p.parameters.get('keystone')]
+    assert len(keys)==269 and len(fabric)>10000
+    relevant = keys+[p for p in fabric if p.parameters.keys() & tags]
+    assert intact(relevant)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>148 and p.position[1]>25]
+    paths = list(route())
+    assert len(paths)==157 and clear(boxes)
+    for lost in keys:
+        assert not intact(p for p in relevant if p is not lost)
+    for tag in tags:
+        value = next(p.parameters[tag] for p in relevant if tag in p.parameters)
+        assert not intact(p for p in relevant if p.parameters.get(tag)!=value)
+    for i in (0,12,42,43,55,75,76,77,89,119,120,132,152,153,154,155,156):
+        assert not clear(boxes+[paths[i]])
+    for i in (12,43,55,75,89,132,154,155,156):
         foot = paths[i]
         assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
                           or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])

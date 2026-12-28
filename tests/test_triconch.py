@@ -361,3 +361,83 @@ def test_horrea_damage():
         removed = parts.pop(i)
         assert not intact(parts), key
         parts.insert(i,removed)
+
+
+def test_sinai_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.sinai import faults, intact, route, west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,sinai=True)))
+    doc = c.compose()
+    parts = doc.placements
+    assert len(parts)>10000 and intact(parts)
+    z = west(c)
+    blocks = compile_document(doc).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks if b.mesh.bounds[0,2]<z])
+    assert not list(faults(tri,z))
+    for x,v,y in list(route())[::25]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    keys = [p for p in parts if p.parameters.get('keystone') and
+            str(p.parameters.get('opening_id')).startswith('sinai.')]
+    assert len(keys)==142
+    site = [p for p in parts if 'sinai' in p.parameters or
+            str(p.parameters.get('opening_id')).startswith('sinai.')]
+    assert len(site)>10000
+    for p in keys:
+        assert not intact(q for q in site if q is not p)
+    for j in range(4):
+        for kind in ('cap','drum','oculus'):
+            lost = next(p for p in site if p.parameters.get('station')==j and p.parameters['sinai']==kind)
+            assert not intact(q for q in site if q is not lost)
+        for tag in [('step',j,19),('turn',j)]:
+            assert not intact(p for p in site if p.parameters.get('sinai')!=tag)
+            damaged = np.concatenate([b.mesh.triangles for b in blocks if b.mesh.bounds[0,2]<z
+                                      and b.parameters.get('sinai')!=tag])
+            assert next(faults(damaged,z),None),tag
+    assert not intact(p for p in site if p.parameters.get('sinai')!=('invert',24))
+
+
+def test_naumachia_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.naumachia import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,naumachia=True)))
+    doc = c.compose()
+    site = [p for p in doc.placements if 'games' in p.parameters]
+    assert len(site)>10000 and intact(doc.placements)
+    z = west(c)-36
+    blocks = compile_document(doc).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks if b.mesh.bounds[0,2]<z+36])
+    assert not list(faults(tri,z))
+    for x,v,y in list(route())[::72]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    critical = [p for p in doc.placements if p.parameters.get('games') in ('key','tread','loge','fall')
+                or isinstance(p.parameters.get('games'),tuple) or p.parameters.get('sinai')=='cap'
+                or str(p.parameters.get('opening_id')).startswith('games.') and p.parameters.get('keystone')]
+    assert intact(critical)
+    for lost in critical:
+        if lost.parameters.get('games')=='key' or lost.parameters.get('sinai')=='cap' or lost.parameters.get('keystone'):
+            assert not intact(p for p in critical if p is not lost)
+    # Reuse the triangle soup; identify missing paving by its source block.
+    labels = np.concatenate([np.full(len(b.mesh.faces),i) for i,b in enumerate(blocks)
+                             if b.mesh.bounds[0,2]<z+36])
+    points = list(route())
+    for tag,index in ([(('rise',s,j),1228+92*k+j) for k,s in enumerate((-1,1)) for j in (5,32,56)]
+                      + [('loge',-10),('tread',1290)]):
+        assert not intact(p for p in critical if p.parameters.get('games')!=tag)
+        kept = np.array([b.parameters.get('games')!=tag for b in blocks])
+        x,v,y = points[index]
+        assert list(blocked(tri[kept[labels]],[(x,z+v,y)])),tag
+    for tag in ['fall']+[('invert',j) for j in range(8)]:
+        assert not intact(p for p in critical if p.parameters.get('games')!=tag)

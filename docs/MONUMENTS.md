@@ -1,10 +1,11 @@
 # Monumental Stone & Timber Collection
 
-Continuous dual-track architectural expansion of BlockN combining monumental stone masonry (castles, citadels, Gothic cathedrals, Byzantine/Ottoman/Andalusi vaulted complexes, and fortified aqueducts) with monumental timber & Japanese/world carpentry (multi-storey keeps, `garan` temple precincts, `kigumi` joinery assemblies, and global wood cathedrals, palaces, bridges, and theatres).
+Continuous multi-track architectural expansion of BlockN combining monumental stone masonry (castles, citadels, Gothic & Renaissance cathedrals, Byzantine/Ottoman/Andalusi vaulted complexes, and world stone landmarks) with monumental timber & Japanese/world carpentry (multi-storey keeps, `garan` temple precincts, `kigumi` joinery assemblies, and global wood cathedrals, palaces, bridges, and theatres).
 
-- **Architecture modules in `core/architecture/`:** `979`
-- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `436`
-- **Synced source revisions:** stone `d2b4c25` · timber `102c9f4`
+- **Total architecture modules in `core/architecture/`:** `1265`
+- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `499`
+- **Indexed Neon monumental collections (`200` watertight monuments across 5 standalone registries):** `neon_cathedral_monuments` (37), `neon_citadel_monuments` (37), `neon_jp_monuments` (44), `neon_stone_monuments` (40), `neon_timber_monuments` (42)
+- **Synced source revisions:** stone `01e2296` · timber `ea2e3b6`
 - **Namespace resolution:** Timber modules colliding with stone slugs are published cleanly under prefixed names (`funduq` -> `timber_funduq`, `tersane` -> `timber_tersane`).
 
 
@@ -12,9 +13,18 @@ Continuous dual-track architectural expansion of BlockN combining monumental sto
 
 ```python
 from core.architecture.timber_monuments import STREAMS, builder
+from core.architecture.neon_citadel_monuments import builder as citadel_builder
+from core.architecture.neon_cathedral_monuments import builder as cathedral_builder
+from core.architecture.neon_jp_monuments import builder as jp_builder
+from core.architecture.neon_stone_monuments import builder as world_stone_builder
+from core.architecture.neon_timber_monuments import builder as world_timber_builder
 
-print(f"{len(STREAMS)} timber monuments available")
-members = builder("qiniandian")()  # (role, trimesh.Trimesh) pairs
+members = builder("qiniandian")()                 # (role, trimesh.Trimesh) pairs
+chambord = citadel_builder("chambord")()          # double-helix Renaissance keep
+duomo = cathedral_builder("duomo_firenze")()      # Brunelleschi double-shell dome
+himeji = jp_builder("himeji_shirasagi")()         # 30k-member linked Japanese keep
+sophia = world_stone_builder("hagia_sophia")()    # 40-window pendentive basilica
+kizhi = world_timber_builder("kizhi_pogost")()    # 22-dome Russian log cathedral
 ```
 
 ```sh
@@ -24,7 +34,7 @@ python -m blockn make chinese-palace-hall --seed 5 --bundle builds/palace
 python -m blockn make stave-church --seed 7 --bundle builds/stave
 ```
 
-Recent timber monument streams: `savonlinna`, `shinchi`, `roros_sieve`, `gion`, `paro_range`, `otaru_yuki`, `gondar_council`, `akita_bowl`, `bergen`, `aizu_spiral`, `maramures_bells`, `wakasa`, `mestia`, `takayama_yatai`, `zulawy`, `gujo_odori`, `dalarna`, `tsugaru_ito`, `pinisi`, `kaga_haku`, `waka_hourua`, `sakai_ko`, `krumlov`, `stave`.
+Recent timber monument streams: `nikko_sanda`, `seoul_yong`, `kiso_boom`, `salzburg_musik`, `gion_odori`, `siljan`, `nagasaki_ryu`, `dolenjska`, `asano_haku`, `hida_maki`, `zaan_gilde`, `kumano_sando`, `paijanne`, `podhale_zima`, `echizen_su`, `ripolles`, `awa_sukumo`, `emmental`, `dazaifu_ume`, `szekely`, `suo_noh`, `pagaruyung`, `negoro`, `stave`.
 
 ## Selected Showcase Plates
 
@@ -59,4 +69,28 @@ Recent timber monument streams: `savonlinna`, `shinchi`, `roros_sieve`, `gion`, 
 ### Ryogoku Octagonal Sumo Amphitheatre
 
 ![Ryogoku Octagonal Sumo Amphitheatre](../docs/monuments/ryogoku-sumo-arena.jpg)
+
+### Château de Chambord Double-Helix Keep
+
+![Château de Chambord Double-Helix Keep](../docs/monuments/neon-chambord-helix.jpg)
+
+### Florence Duomo Double-Shell Cupola
+
+![Florence Duomo Double-Shell Cupola](../docs/monuments/neon-florence-duomo.jpg)
+
+### Himeji Shirasagi-jō Linked Keep Complex
+
+![Himeji Shirasagi-jō Linked Keep Complex](../docs/monuments/neon-himeji-shirasagi.jpg)
+
+### Hagia Sophia Great Pendentive Basilica
+
+![Hagia Sophia Great Pendentive Basilica](../docs/monuments/neon-hagia-sophia.jpg)
+
+### Roman Pantheon Coffered Oculus Rotunda
+
+![Roman Pantheon Coffered Oculus Rotunda](../docs/monuments/neon-roman-pantheon.jpg)
+
+### Kizhi Pogost 22-Dome Transfiguration Cathedral
+
+![Kizhi Pogost 22-Dome Transfiguration Cathedral](../docs/monuments/neon-kizhi-pogost.jpg)
 

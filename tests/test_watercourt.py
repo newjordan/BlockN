@@ -233,3 +233,75 @@ def test_aljibe():
     for l,r,y,start,end,h in lanes():
         x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
         assert any(faults(m,boxes+[((x-.05,f,z-.05),(x+.05,f+.05,z+.05))]))
+
+
+def test_waraq():
+    from core.architecture.waraq import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'waraq': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000
+    load = [p for p in members if 'mill_index' in p.parameters or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('waraq.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==65
+    for key in keys+[next(p for p in load if p.parameters.get('part')==tag) for tag in
+                     ('float','arm','felloe','spindle','cam','pestle','tappet','shoe','oculus_shell')]:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('entry_mat','mill_floor','inlet_tile','rag_pool','spill'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,_ in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='waraq' and not ok, tag
+        members.insert(i,p)
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        assert any(faults(m,boxes+[((x-.05,f,z-.05),(x+.05,f+.05,z+.05))]))
+
+
+def test_sikka():
+    from core.architecture.sikka import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'sikka': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000
+    load = [p for p in members if 'mint_index' in p.parameters or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('sikka.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==183
+    for key in keys+[next(p for p in load if p.parameters.get('part')==tag) for tag in
+                     ('bucket','rim','spoke','camshaft','lobe','helve','die','cornice','cupola')]:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('threshold','court','inlet_tile','chute','tread','treasury'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,_ in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='sikka' and not ok, tag
+        members.insert(i,p)
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        assert any(faults(m,boxes+[((x-.05,f,z-.05),(x+.05,f+.05,z+.05))]))

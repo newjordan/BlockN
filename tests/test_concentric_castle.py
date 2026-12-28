@@ -276,3 +276,22 @@ def test_tallage(parts):
         probes.extend((x,y,z*s) for x,y,z in [(16,-2,6),(12,0,12),(23,5,12),(23.5,5,10),(7,5,4),(25,5,4)])
     for x,y,z in probes:
         assert list(faults(boxes+[Bounds((x,y,z-205),(x+.1,y+.1,z-204.9))]))
+
+
+def test_schleuse(parts):
+    from core.architecture.schleuse import HEADS, keys, intact, faults
+    local = [p for p in parts if p.position[2]>86]
+    boxes = list(map(Bounds.of,local))
+    assert len(local)>10000 and not (errors := list(faults(boxes))), errors[:3]
+    critical = [p for p in local if list(keys([p]))]
+    assert len(critical)==1104 and intact(critical)
+    for lost in critical:
+        assert not intact([p for p in critical if p is not lost])
+    for tag,values in [('bank',[(i,s) for i in range(4) for s in (-1,1)]),
+                       ('head_floor',HEADS),('basin',range(1,4))]:
+        for value in values:
+            assert list(faults([b for p,b in zip(local,boxes) if p.parameters.get(tag)!=value]))
+    for i,z in enumerate(HEADS):
+        for x,y,d in [(0,-5-2*i,11),(0,11,10),(12,1,10),(-12,1,10),
+                      (16,6,20),(-16,6,20),(14,1,29),(-14,1,29)]:
+            assert list(faults(boxes+[Bounds((x,y,z+d),(x+.1,y+.1,z+d+.1))]))

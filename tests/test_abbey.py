@@ -558,3 +558,99 @@ def test_horologium():
         assert len(ring)>=5 and closed(ring)
         for i in range(len(ring)):
             assert not closed(ring[:i]+ring[i+1:])
+
+
+def test_codex():
+    from core.architecture.codex import library, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'codex':True}))
+    assert c.horologium and c.emmaus
+    library(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('codex') for b in blocks]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(c,tri))
+    spans = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    for part,point in zip(('link','court','market','up','down','archive','terrace','riser','landing','drum'),
+                          [(-18,0,0),(0,0,0),(0,8,0),(8.5,2,.6),(13.5,6,-1.4),(13.5,18,-5),
+                           (0,9,8),(0,13.2,8.2),(8,21,9),(0,41,10)]):
+        damaged = tri[np.array([t!=part for t in tags])[spans]]
+        assert not list(faults(c,tri,[point])) and list(faults(c,damaged,[point])),part
+    x,z = site(c)
+    for s in (-1,1):
+        for u,v,y in [(0,12,0),(8.5,1.2,.2),(8.5,18.8,9),(6,21,9),(13.5,8,-2.4),
+                      (13.5,32,-5),(0,8,8),(0,40,10)]:
+            obstacle = np.array([x+s*u,c.b+y+1,z+v])+np.array([[-.3,0,-.3],[.3,0,-.3],[0,0,.3]])
+            assert list(faults(c,np.vstack((tri,[obstacle])),[(s*u,v,y)])),(u,v,y)
+    for part,n in [('folio',72),('chain',72),('up',90),('down',50)]:
+        assert len({b.parameters['host_id'] for b,t in zip(blocks,tags) if t==part})==n
+    for j in range(9):
+        rib = [b.mesh.vertices for b,t in zip(blocks,tags) if t==('fan',j)]
+        def intact(chain):
+            return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(chain,chain[1:]))
+        assert len(rib)>=12 and intact(rib)
+        for k in range(1,len(rib)-1):
+            assert not intact(rib[:k]+rib[k+1:])
+
+
+def test_lavatorium():
+    from core.architecture.lavatorium import site, faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'lavatorium':True}))
+    assert c.refectory and c.cloister
+    refectory(c,*entrance(c))
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('lavatorium') for b in blocks]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(c,tri))
+    spans = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    x,z = site(c)
+    for tag,point in [('deck',(0,15,0)),('walk',(4,0,0)),('wall',(0,9.5,0)),
+                      ('step',(2.9,-11,-.6)),('bank',(-2.9,-42,-6))]:
+        assert list(faults(c,tri[np.array([t!=tag for t in tags])[spans]],[point]))
+    for s in (-1,1):
+        for u,v,y in [(0,18,0),(8,0,0),(4,0,0),(2.9,-10.2,-.2),(2.9,-24.2,-3.2),(2.9,-43,-6)]:
+            obstacle = np.array([x+s*u,c.b+y+1,z+v])+np.array([[-.3,0,-.3],[.3,0,-.3],[0,0,.3]])
+            assert list(faults(c,np.vstack((tri,[obstacle])),[(s*u,v,y)]))
+    for tag in [('hip',i) for i in range(8)]+[('cross',s,j) for s in (-1,1) for j in range(4)]:
+        chain = [b.mesh.vertices for b,t in zip(blocks,tags) if t==tag]
+        def intact(parts):
+            return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(parts,parts[1:]))
+        assert len(chain)>=6 and intact(chain)
+        for k in range(1,len(chain)-1):
+            assert not intact(chain[:k]+chain[k+1:])
+
+
+def test_charnel_procession_and_damage():
+    from core.architecture.charnel import site, faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'charnel':True}))
+    assert c.refectory and c.cloister
+    refectory(c,*entrance(c))
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('charnel') for b in blocks]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(c,tri))
+    spans = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    x,z = site(c)
+    for tag,point in [('choir',(0,1,0)),('raft',(0,-1,-6)),('crossing',(5,-14,-6)),
+                      ('tread',(10,11,-.6)),('landing',(-10,-11,-6))]:
+        assert list(faults(c,tri[np.array([t!=tag for t in tags])[spans]],[point]))
+    for s in (-1,1):
+        for u,v,y in [(0,6,0),(0,-6,-6),(8,14,0),(10,11,-.6),(10,5,-2),(10,-11,-6),(8,-14,-6)]:
+            obstacle = np.array([x+s*u,c.b+y+1,z+v])+np.array([[-.3,0,-.3],[.3,0,-.3],[0,0,.3]])
+            assert list(faults(c,np.vstack((tri,[obstacle])),[(s*u,v,y)]))
+    assert len({b.parameters['host_id'] for b,t in zip(blocks,tags) if t=='casket'})==384
+    for ring in (*range(20),*range(28,48)):
+        chain = [b.mesh.bounds for b,t in zip(blocks,tags) if t=='vault' and b.parameters['ring']==ring]
+        def closed(parts):
+            return all(a[1,0]>=b[0,0]-1e-5 for a,b in zip(parts,parts[1:]))
+        assert len(chain)==31 and closed(chain) and not closed(chain[:15]+chain[16:])
+    for s in (-1,1):
+        for j in range(6):
+            chain = [b.mesh.vertices for b,t in zip(blocks,tags) if t==('rib',s,j)]
+            def intact(parts):
+                return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(parts,parts[1:]))
+            assert len(chain)>=10 and intact(chain)
+            for k in range(1,len(chain)-1):
+                assert not intact(chain[:k]+chain[k+1:])

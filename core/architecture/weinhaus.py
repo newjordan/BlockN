@@ -43,7 +43,7 @@ def vintage(c, X, Y, N, roof):
         floor(72,0,26,22,y-.4,y,cuts)
         top = y+5.6 if k<2 else 21
         for s in SIDES:
-            ends = [(0,1.6,y,16.7,.5,'door')] if k==2 and s<0 else []
+            ends = [(0,1.6,y,16.7,.5,'door' if s<0 else 'hawk-door')] if k==2 else []
             ends += [(4*j,1,y+1,y+3,.38,f'end:{k}:{s}:{j}') for j in (-2,-1,1,2)]
             wall(72+s*12.5,0,1,22,y,top,ends,'z')
             for z,kind in [(6.5,'arcade'),(10.5,'light')]:
@@ -110,7 +110,7 @@ def signature(p):
 
 
 def intact(parts):
-    keys=['door']+[f'vine:{i}:{j}' for i in range(6) for j in SIDES]+[f'vault:{i}' for i in range(30)]
+    keys=['door','hawk-door']+[f'vine:{i}:{j}' for i in range(6) for j in SIDES]+[f'vault:{i}' for i in range(30)]
     expected=Counter()
     for s in SIDES:
         keys.append(f'rose:{s}')

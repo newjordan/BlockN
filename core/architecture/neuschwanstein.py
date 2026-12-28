@@ -267,6 +267,10 @@ def compose(c):
     theatre(c,X,Y,Z)
     from .kundry import workshops
     workshops(c,X,Y,Z)
+    from .melusine import garden
+    garden(c,X,Y,Z)
+    from .echo import music
+    music(c,X,Y,Z)
     from .belvedere import stair_tower
     stair_tower(c,X,Y,Z)
     if c.line('roofline')=='dormered-ridge':

@@ -282,3 +282,58 @@ def test_aurelia():
     for x,v,y in list(route())[::50]:
         obstruction = box(extents=[.25,.5,.25]).apply_translation([x,y+1,Z+v])
         assert next(faults(np.concatenate([tri,obstruction.triangles])),None)
+def test_claritas():
+    from core.architecture.claritas import Z, faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'claritas':True}))
+    c.foundation(); c.apse()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, pitches = {}, {}
+    for b in blocks:
+        tag = b.parameters.get('claritas')
+        if tag and tag[0]=="key":
+            rings.setdefault(tag[1:3],[]).append(b.mesh)
+        if tag and tag[0]=="pitch":
+            pitches.setdefault(tag[1:3],[]).append(b.mesh)
+    assert len(rings)==120 and len(pitches)==32
+    for chain in [*rings.values(),*pitches.values()]:
+        mid = len(chain)//2
+        assert all(m.is_volume for m in chain) and bonded(chain)
+        assert not bonded(chain[:mid]+chain[mid+1:])
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(tri))
+    for part in ("crypt","landing",("ramp",1,23),("ramp",-1,10),("pave",0,11),("pave",1,5),("pave",-2,7)):
+        damaged = np.concatenate([b.mesh.triangles for b in blocks if b.parameters.get('claritas')!=part])
+        assert next(faults(damaged),None),part
+    for x,v,y in list(route())[::50]:
+        obstruction = box(extents=[.25,.5,.25]).apply_translation([x,y+1,Z+v])
+        assert next(faults(np.concatenate([tri,obstruction.triangles])),None)
+
+
+def test_lewis_setters_walk():
+    from core.architecture.lewis import faults, route
+    from core.architecture.masons_lodge import lodge
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'masons_lodge':True}))
+    lodge(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    cap = [[] for _ in range(3)]
+    for b in blocks:
+        tag = b.parameters.get('lewis')
+        if tag:
+            assert b.mesh.is_volume,tag
+            if tag[0]=='cap':
+                cap[tag[1]].append(b.mesh)
+    for ring in cap:
+        assert len(ring)==12 and bonded(ring+ring[:1])
+        for i in range(12):
+            broken = ring[:i]+ring[i+1:]
+            assert not bonded(broken+broken[:1])
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(tri))
+    for key in [('span',-1),('span',1),*[('walk',i) for i in range(4)],*[('rise',i) for i in (0,12,24,36,48)]]:
+        damaged = np.concatenate([b.mesh.triangles for b in blocks if b.parameters.get('lewis')!=key])
+        assert next(faults(damaged),None),key
+    for x,z,y in list(route())[::19]:
+        wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,z])
+        assert next(faults(np.concatenate([tri,wall.triangles])),None)

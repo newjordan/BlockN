@@ -45,6 +45,11 @@ def chapel(c, bay, x, z, angle, width):
         profile = [arc(outer,k) for k in range(i,j+1)] + [arc(inner,k) for k in range(j,i-1,-1)]
         place(extrude_profile(profile,t), 'key' if j-i == 2 else 'wedge')
 
+    if c.claritas and bay == c.apse_sides//2:
+        from .claritas import extend
+        extend(c, z+t/2, outer)
+        return
+
     if c.lady_chapel and bay == c.apse_sides//2:
         from .lady_chapel import extend
         extend(c, z+t/2, outer)

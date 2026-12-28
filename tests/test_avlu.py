@@ -299,3 +299,29 @@ def test_rasat():
     for x,z,y in list(route())[::21]:
         p = np.array([x,y+1,Z+z])
         assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_ipek():
+    import numpy as np
+    from core.architecture.ipek import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'ipek':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'ipek' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('ipek.')]
+    assert len(keys)==80
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('hood','vat','bath','hank','rod','bed','water','rinse','divider','drop','merlon'):
+        p = next(q for q in critical if q.parameters.get('ipek')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('court','flight','loft','step','walk'):
+        assert list(faults(boxes[[p.parameters.get('ipek')!=tag for p in ps]]))
+    for x,z,y in list(route())[::21]:
+        p = np.array([x,y+1,Z+z])
+        assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))

@@ -6,14 +6,18 @@ It carries the full generator: every period architect shown below, the settlemen
 <!-- MONUMENTS:START -->
 ## Monumental Stone & Timber Collection
 
-BlockN's continuous stone and timber architecture expansion now ships **`979` architecture modules** and **`436` indexed timber monument streams** (Japanese keeps, `garan` precincts, `kigumi` joinery assemblies, Gothic cathedral wings & crossing lanterns, Ottoman aqueduct bridges, Andalusi muqarnas palaces, Chinese `Qiniandian` prayer halls, Bhutanese cantilever bridge fortresses, Nordic inverted-hull boathouses, and world wooden theatres). [Full collection index, usage, and showcase plates](docs/MONUMENTS.md).
+BlockN's continuous stone and timber architecture expansion now ships **`1265` architecture modules**, **`499` indexed timber monument streams**, and **`200` watertight world landmark monuments** across five dedicated monumental registries (European & Crusader citadels, Gothic & Renaissance cathedrals, Japanese `kigumi` masterworks, world stone wonders, and global heavy carpentry). [Full collection index, usage, and showcase plates](docs/MONUMENTS.md).
 
 [![Gothic Cathedral Lucerna Crossing Lantern](docs/monuments/lucerna-crossing-lantern.jpg)](docs/MONUMENTS.md)
+[![Château de Chambord Double-Helix Keep](docs/monuments/neon-chambord-helix.jpg)](docs/MONUMENTS.md)
+[![Florence Duomo Double-Shell Cupola](docs/monuments/neon-florence-duomo.jpg)](docs/MONUMENTS.md)
 [![Beijing Qiniandian Triple-Eave Prayer Hall](docs/monuments/qiniandian-prayer-hall.jpg)](docs/MONUMENTS.md)
 
 ```python
 from core.architecture.timber_monuments import STREAMS, builder
-members = builder("punakha")()  # 436 timber streams available
+from core.architecture.neon_stone_monuments import builder as world_stone_builder
+members = builder("punakha")()                # 499 timber streams available
+sophia = world_stone_builder("hagia_sophia")() # 200 world landmarks across 5 registries
 ```
 <!-- MONUMENTS:END -->
 

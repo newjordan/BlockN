@@ -27,11 +27,18 @@ def refectory(c, x, z):
     spring = c.b+5
     c.arch('cloister_portal',x,c.b,z-.3,2.6,4.2,.6,.24)
     c.portal_infill(x,z-.3,2.6,4.2,3.6,spring,depth=.6)
-    if c.kitchen:
-        from .kitchen import cookhouse
+    if c.kitchen or c.lavatorium or c.charnel:
         c.arch('cloister_portal',x,c.b,z-18.9,2.6,4,.6,.24)
         c.portal_infill(x,z-18.9,2.6,4,2,spring,depth=.6)
-        cookhouse(c)
+        if c.charnel:
+            from .charnel import requiem
+            requiem(c)
+        elif c.lavatorium:
+            from .lavatorium import fountain
+            fountain(c)
+        else:
+            from .kitchen import cookhouse
+            cookhouse(c)
     else:
         c.window('clerestory_frame',x,c.b+1.2,z-18.9,4,3.8,.6,lights=3)
         stone('end',0,0,18.9,4,1.2,.6)
@@ -59,7 +66,7 @@ def refectory(c, x, z):
                 stone(part,u,base,v+sign*d*.36,w*.8,.7,.22)
         stone(part,u,base+.7,v,w,.12,d)
 
-    if c.kitchen:
+    if c.kitchen or c.lavatorium or c.charnel:
         for sign in (-1,1):
             table(sign*2,0,17.25,1.7,.8,'high_table')
     else:

@@ -82,3 +82,22 @@ def test_donner():
         bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
                    b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
         assert lane in donner.faults(b for b in boxes if b is not bed)
+
+
+def test_schildrad():
+    from core.architecture import schildrad
+    parts = build_document(BuildRequest(product=SWABIA, seed=41, detail='concept')).placements
+    fabric = [p for p in parts if 'wheel' in p.parameters or
+              p.parameters.get('proof_key') and p.parameters.get('keystone')]
+    assert len(fabric) == 298 and schildrad.intact(fabric)
+    for lost in fabric:
+        assert not schildrad.intact(p for p in fabric if p is not lost)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>145 and p.position[0]>175]
+    errors = list(schildrad.faults(boxes))
+    assert not errors, [(e,[b for b in boxes if b.intersects(e)][:2]) for e in errors[:5]]
+    for lane in list(schildrad.routes())[::5]:
+        assert lane in schildrad.faults(boxes+[lane])
+    for lane in list(schildrad.routes())[::14]:
+        bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
+                   b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
+        assert lane in schildrad.faults(b for b in boxes if b is not bed)
