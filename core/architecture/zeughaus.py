@@ -28,7 +28,7 @@ def armoury(c,X,Y,N,roof):
     for s in SIDES:
         wall(226,Z+6*s,30,1,5.2,12,[(j*11,1.55,5.2,8,.48,f'cross:{s}:{j}') for j in SIDES])
         wall(226,Z+11.5*s,30,1,5.2,27,[(4*j-14,.95,h,h+2.5,.46,f'light:{s}:{j}:{h}') for h in (6,14,21) for j in range(8)])
-        door=[(0,1.6,12.4,16,.48,'portal')] if s<0 else []
+        door=[(0,1.6,12.4,16,.48,'portal')] if s<0 else [(0,1.6,12.4,16,.48,'mint_exit')]
         wall(226+s*15.5,Z,1,24,5.2,27,door+[(4*j,1,20,23,.5,f'eye:{s}:{j}') for j in range(-2,3)],'z')
         z=Z+s*9
         for i in range(40):
@@ -87,7 +87,7 @@ def mark(p):
 
 
 def intact(parts):
-    keys=['portal']+[f'{name}:{i}:{j}' for name,n in [('rock',24),('ford',6)] for i in range(n) for j in range(4)]
+    keys=['portal','mint_exit']+[f'{name}:{i}:{j}' for name,n in [('rock',24),('ford',6)] for i in range(n) for j in range(4)]
     expected=Counter(['shaft','rope','cradle'])
     for s in SIDES:
         keys.extend([f'gate:{s}']+[f'loop:{s}:{j}' for j in (-1,0,1)]+[f'cross:{s}:{j}' for j in SIDES])

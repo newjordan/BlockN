@@ -332,3 +332,41 @@ def test_marstall(parts):
     for lane in lanes():
         mid = tuple((a+b)/2 for a,b in zip(lane.low,lane.high))
         assert lane in list(faults(boxes+[Bounds(mid,tuple(x+.1 for x in mid))]))
+
+
+def test_backburg(parts):
+    from core.architecture.backburg import expected, faults, keys, lanes
+    local = [p for p in parts if p.position[0]>225]
+    boxes = list(map(Bounds.of,local))
+    assert len(local)>10000 and not (errors := list(faults(boxes))), errors[:3]
+    critical = [p for p in local if list(keys([p]))]
+    want = expected()
+    assert len(critical)==1726 and Counter(keys(critical))==want
+    for lost in critical:
+        assert Counter(keys(p for p in critical if p is not lost))!=want
+    for tag in {p.parameters['loaf'] for p in local if 'loaf' in p.parameters}:
+        assert next(faults([b for p,b in zip(local,boxes) if p.parameters.get('loaf')!=tag]),None)
+    for lane in lanes():
+        mid = tuple((a+b)/2 for a,b in zip(lane.low,lane.high))
+        assert lane in list(faults(boxes+[Bounds(mid,tuple(x+.1 for x in mid))]))
+
+
+def test_felsenwerk(parts):
+    from core.architecture.felsenwerk import faults, keys, lanes
+    local = [p for p in parts if p.position[0] >= 298]
+    boxes = list(map(Bounds.of,local))
+    assert len(local)>10000 and not (errors := list(faults(boxes))), errors[:3]
+    critical = [p for p in local if list(keys([p]))]
+    want = Counter(keys(critical))
+    assert len(critical)==len(want)==1061
+    assert sum(isinstance(k,str) for k in want)==48
+    assert all(('rise',x,j) in want for x,n in [(326,40),(342,20),(358,20)] for j in range(n))
+    for lost in critical:
+        assert Counter(keys(p for p in critical if p is not lost))!=want
+    for tag in ['link','turn','street',326,342,358,-326,-342,-358]:
+        assert next(faults([b for p,b in zip(local,boxes) if p.parameters.get('battery_floor')!=tag]),None)
+    for lane in lanes():
+        mid = tuple((a+b)/2 for a,b in zip(lane.low,lane.high))
+        nearby = [b for b in boxes if b.overlap(lane,0) and b.overlap(lane,2)]
+        obstruction = Bounds(mid,tuple(x+.1 for x in mid))
+        assert lane in list(faults(nearby+[obstruction]))

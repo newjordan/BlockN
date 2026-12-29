@@ -273,6 +273,10 @@ def compose(c):
     music(c,X,Y,Z)
     from .undine import baths
     baths(c,X,Y,Z)
+    from .bergkristall import crystal
+    crystal(c,X,Y,Z)
+    from .minnesang import court
+    court(c,X,Y,Z)
     from .belvedere import stair_tower
     stair_tower(c,X,Y,Z)
     if c.line('roofline')=='dormered-ridge':

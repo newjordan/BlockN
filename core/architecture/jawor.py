@@ -112,6 +112,10 @@ def gallery(s,z,j):
 
 def members():
     yield from roof()
+    yield from nave()
+
+
+def nave():
     for i in range(240):
         yield 'board',block(-12,12,.5,.7,i*.25-30,i*.25-29.75)
     for s in (-1,1):

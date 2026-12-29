@@ -133,7 +133,7 @@ def route():
     yield lane(-.5,.5,157,189,14.85)
 
 
-def clear(boxes, paths=None):
+def clear(boxes, paths=None, *, minimum=26):
     from collections import defaultdict
     from math import floor
 
@@ -144,7 +144,7 @@ def clear(boxes, paths=None):
 
     grid = defaultdict(list)
     for b in boxes:
-        if b.high[2]>148 and b.high[1]>26 and b.low[1]<42:
+        if b.high[2]>148 and b.high[1]>minimum and b.low[1]<42:
             for cell in cells(b):
                 grid[cell].append(b)
     for f in route() if paths is None else paths:

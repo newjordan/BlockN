@@ -562,3 +562,44 @@ def test_naustathmos_damage():
                       (('rise',5),0,-4.2,1.6),('bank',28,-16,4.4)]:
         keep = np.array([b.parameters.get('yard')!=tag for b in blocks])
         assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
+
+
+def test_gnapheion_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.gnapheion import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,gnapheion=True)))
+    doc = c.compose()
+    assert sum('fuller' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    from core.architecture.gnapheion import required
+    groups = {}
+    for p in doc.placements:
+        d = p.parameters
+        tag = d.get('fuller')
+        if isinstance(tag,tuple):
+            groups.setdefault(tag,p)
+        if d.get('sinai')=='cap' or d.get('keystone') and str(d.get('opening_id')).startswith(('gnapheion.','sinai.')):
+            groups[p.id] = p
+    assert len(groups)==900+len(list(required()))
+    assert intact(groups.values())
+    for lost in groups:
+        assert not intact(p for tag,p in groups.items() if tag!=lost)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag,x,v,y in [('court',0,-8,.4),('deck',0,-70,16.4),(('shop',1,1),5,-29,4.4),
+                      (('rise',2,-1,5),-11,-45.65,9.6),(('landing',0,1),11,-22,4.4)]:
+        keep = np.array([b.parameters.get('fuller')!=tag for b in blocks])
+        assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
