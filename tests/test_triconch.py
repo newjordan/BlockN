@@ -441,3 +441,43 @@ def test_naumachia_damage():
         assert list(blocked(tri[kept[labels]],[(x,z+v,y)])),tag
     for tag in ['fall']+[('invert',j) for j in range(8)]:
         assert not intact(p for p in critical if p.parameters.get('games')!=tag)
+
+
+def test_halyke_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.halyke import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,halyke=True)))
+    doc = c.compose()
+    assert sum('salt' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    critical = [p for p in doc.placements if isinstance(p.parameters.get('salt'),tuple)
+                or p.parameters.get('salt') in ('fall','spout') or p.parameters.get('sinai')=='cap'
+                or p.parameters.get('keystone')]
+    assert intact(critical)
+    crowns = [p for p in critical if p.parameters.get('sinai')=='cap' or
+              p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith(('halyke.','sinai.'))]
+    assert len(crowns)==904
+    for lost in crowns:
+        assert not intact(p for p in critical if p is not lost)
+    for tag in {p.parameters.get('salt') for p in critical}-{None,('bed',0),('bed',1),('bed',2)}:
+        assert not intact(p for p in critical if p.parameters.get('salt')!=tag)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag,x,v,y in [('market',0,-8,.4),('landing',18,-51,6.4),(('deck',3),0,-48.8,14.4),
+                      (('watch',1,30),28.5,-29.2,6.6),(('rise',-1,1,4),-18,-33.8,3.4),
+                      (('bed',2),18,-38,4.4),('return',28.5,-48,14.4),('apron',28.5,-8,.4)]:
+        keep = np.array([b.parameters.get('salt')!=tag for b in blocks])
+        assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag

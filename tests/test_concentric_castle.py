@@ -295,3 +295,23 @@ def test_schleuse(parts):
         for x,y,d in [(0,-5-2*i,11),(0,11,10),(12,1,10),(-12,1,10),
                       (16,6,20),(-16,6,20),(14,1,29),(-14,1,29)]:
             assert list(faults(boxes+[Bounds((x,y,z+d),(x+.1,y+.1,z+d+.1))]))
+
+
+def test_multure(parts):
+    from core.architecture.multure import keys, intact, faults
+    local = [p for p in parts if p.position[0]>33 and p.position[2]<-169]
+    boxes = list(map(Bounds.of,local))
+    assert len(local)>10000 and not (errors := list(faults(boxes))), errors[:3]
+    assert len({p.parameters.get('grain_bin') for p in local if 'grain_bin' in p.parameters})==36
+    critical = [p for p in local if list(keys([p]))]
+    assert len(critical)==374 and intact(critical)
+    for lost in critical:
+        assert not intact([p for p in critical if p is not lost])
+    for tag in ['span','mill',*((s,k) for s in (-1,1) for k in range(4))]:
+        assert list(faults([b for p,b in zip(local,boxes) if p.parameters.get('grain_floor')!=tag]))
+    probes = [(49,-2,0),(76,-1,0),(96,1,0)]
+    for s in (-1,1):
+        probes.extend((107,1+2*k,s*(11+7*k)) for k in range(4))
+        probes.extend((107,2+2*k,s*(14+7*k)) for k in range(3))
+    for x,y,z in probes:
+        assert list(faults(boxes+[Bounds((x,y,z-205),(x+.1,y+.1,z-204.9))]))

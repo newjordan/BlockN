@@ -654,3 +654,47 @@ def test_charnel_procession_and_damage():
             assert len(chain)>=10 and intact(chain)
             for k in range(1,len(chain)-1):
                 assert not intact(chain[:k]+chain[k+1:])
+
+
+def test_bourdon_pits_and_channel_damage():
+    from core.architecture.bourdon import casting_hall, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'bourdon':True}))
+    assert c.foundry and c.campanile
+    casting_hall(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('bourdon') for b in blocks]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(c,tri))
+    spans = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    for tag,point in [('rise',(0,18.85,.18)),('landing',(0,13,3.24)),('test',(0,-17,3.24)),
+                      ('nave',(0,1,3.24)),('kiln',(5,3,3.24)),('rim',(5.65,4.5,3.24)),
+                      ('step',(5.65,5.45,3.06)),('pit',(-8,-10.4,.36))]:
+        assert list(faults(c,tri[np.array([t!=tag for t in tags])[spans]],[point])),tag
+    x,z = site(c)
+    for s in (-1,1):
+        for a in (-1,1):
+            for u,v,y in [(2,3,3.24),(5.65,4.5,3.24),(5.65,7.25,1.98),(8,10.4,.36)]:
+                p = np.array([x+s*u,c.b-2.52+y+1,z+a*v])
+                obstacle = p+np.array([[-.3,0,-.3],[.3,0,-.3],[0,0,.3]])
+                assert list(faults(c,np.vstack((tri,[obstacle])),[(s*u,a*v,y)]))
+            for side in (-1,0,1):
+                chain = [b.mesh.bounds for b,t in zip(blocks,tags) if t==('launder',s,a,side)]
+                def continuous(parts):
+                    ends = np.array(parts)-[x,c.b-2.52,z]
+                    run = np.sort(a*ends[:,:,2],axis=1)
+                    return (np.isclose(run[0,0],1.1) and np.isclose(run[-1,1],8)
+                            and np.allclose(run[:-1,1],run[1:,0])
+                            and np.allclose(np.diff(ends[:,0,1]),-.05))
+                assert len(chain)==10 and continuous(chain)
+                for k in range(10):
+                    assert not continuous(chain[:k]+chain[k+1:])
+    for u in (-8,0,8):
+        for v in (-8,0,8):
+            for s in (-1,1):
+                ribs = [b.mesh.vertices for b,t in zip(blocks,tags) if t==('rib',u,v,s)]
+                def intact(parts):
+                    return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(parts,parts[1:]))
+                assert len(ribs)>=24 and intact(ribs)
+                for k in range(1,len(ribs)-1):
+                    assert not intact(ribs[:k]+ribs[k+1:])

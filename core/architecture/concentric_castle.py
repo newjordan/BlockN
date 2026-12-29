@@ -17,6 +17,7 @@ from .chainhaven import haven
 from .kran import kran
 from .tallage import tallage
 from .schleuse import schleuse
+from .multure import multure
 from .historic import Voids
 from .schema import BuildRequest
 
@@ -90,6 +91,7 @@ def build_document():
     kran(c)
     tallage(c)
     schleuse(c)
+    multure(c)
     return c.document({'typology': 'concentric citadel', 'wards': WARDS, 'keep': keep})
 
 

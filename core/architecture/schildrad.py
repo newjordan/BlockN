@@ -28,7 +28,7 @@ def hall(c, X, Y, N, roof):
     for x in (178.5, 225.5):
         v = Voids(Y(2.4))
         for z in (156, 160, 164):
-            v.arch(N(160-z), N(1.25), Y(21), Y(28), N(.36), f'east:{x}:{z}', 'rib')
+            v.arch(N(160-z), N(1.25), Y(18.4 if x == 225.5 and z == 160 else 21), Y(28), N(.36), f'east:{x}:{z}', 'rib')
         c.run('tower', 'z', N(-160), X(x), N(16), Y(2.4), Y(32), X(1), v, proof_key=True)
     for z in ROWS:
         outer = z in (151.5, 168.5)

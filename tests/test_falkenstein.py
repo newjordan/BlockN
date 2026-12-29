@@ -101,3 +101,22 @@ def test_schildrad():
         bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
                    b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
         assert lane in schildrad.faults(b for b in boxes if b is not bed)
+
+
+def test_lazarett():
+    from core.architecture import lazarett
+    parts = build_document(BuildRequest(product=SWABIA, seed=41, detail='concept')).placements
+    fabric = [p for p in parts if 'track' in p.parameters or 'cot' in p.parameters or
+              p.parameters.get('ward_key') and p.parameters.get('keystone')]
+    assert len(fabric) == 446 and lazarett.intact(fabric)
+    for lost in fabric:
+        assert not lazarett.intact(p for p in fabric if p is not lost)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>145 and p.position[0]>222]
+    errors = list(lazarett.faults(boxes))
+    assert not errors, [(e,[b for b in boxes if b.intersects(e)][:2]) for e in errors[:5]]
+    for lane in list(lazarett.routes())[::5]:
+        assert lane in lazarett.faults(boxes+[lane])
+    for lane in list(lazarett.routes())[::14]:
+        bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
+                   b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
+        assert lane in lazarett.faults(b for b in boxes if b is not bed)
