@@ -13,10 +13,10 @@ ARCHITECT = ArchitectInfo('germancastles', '1.1.0', 'German Castle Architect')
 STYLE = 'german-castles'
 BAVARIA, EIFEL, SWABIA = ('neuschwanstein-inspired-palace', 'burg-eltz-inspired-castle',
                           'hohenzollern-inspired-castle')
-KINDS = dict(myrtle='ornament', citrus='ornament', lake='ornament', press_iron='ornament',cannon="ornament",stream='ornament', pane='window', tuf='wall', leaf='ornament', gold='wall', lapis='wall', serpent='wall', basalt='floor', firebrick='wall', limestone='wall', rib='wall', web='wall', pavement='floor', casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
+KINDS = dict(verdigris='roof', myrtle='ornament', citrus='ornament', lake='ornament', press_iron='ornament',cannon="ornament",stream='ornament', pane='window', tuf='wall', leaf='ornament', gold='wall', lapis='wall', serpent='wall', basalt='floor', firebrick='wall', limestone='wall', rib='wall', web='wall', pavement='floor', casement='beam', crag='foundation', terrace='foundation', hall='wall', roof='roof', tower='wall',
              spire='roof', cornice='beam', light='window', sill='beam', gable='wall',
              dress='ornament', tracery='ornament', stair='floor', framing='beam', gate='wall', curtain='wall', pinnacle='ornament')
-SUBSTANCES = dict(press_iron='wrought-iron',cannon="bell-bronze",pane='window-glass', tuf='granite', casement='oak', crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
+SUBSTANCES = dict(verdigris='copper', press_iron='wrought-iron',cannon="bell-bronze",pane='window-glass', tuf='granite', casement='oak', crag='granite', roof='slate', spire='slate', framing='oak', light='window-glass',
                   gate='sandstone', pinnacle='bell-bronze', terrace='earth-fill')
 MASSIVE = {'crag': 'In-situ bedrock of the castle hill, not a quarried building member.'}
 DATA = {
@@ -281,6 +281,12 @@ def rule_checks(document, _form):
         from . import brunnen
         from . import schiene
         from . import reitfels
+        from . import gusswerk
+        from . import zugturm
+        yield ("zugturm", zugturm.intact(document.placements), "Cliff batteries complete.",
+               "Lost road key, magazine, gun or lift component.", [])
+        yield ("gusswerk", gusswerk.intact(document.placements), "Foundry complete.",
+               "Lost rail, bell carriage, mould or casting arch.", [])
         yield ("reitfels", reitfels.intact(document.placements), "Riding school complete.",
                "Lost ramp stone, stable grille, basin or arch key.", [])
         yield ("schiene", schiene.intact(document.placements), "Incline complete.",
@@ -332,9 +338,18 @@ def rule_checks(document, _form):
         from . import beize
         yield ("beize", beize.intact(document.placements), "Flying court complete.",
                "Lost falconry arch key, stair, grille, lure or perch.", [])
+        from . import logen
+        yield ("logen", logen.intact(document.placements), "Royal boxes complete.",
+               "Lost stair, box seat, arcade key or barrel stone.", [])
         from . import festspiel
         yield ('festspiel', festspiel.intact(document.placements), 'North stage and auditorium complete.',
                'Lost stage rigging, seat, stair, arch key or barrel stone.', [])
+        from . import sternwarte
+        yield ("sternwarte", sternwarte.intact(document.placements), "Observatory complete.",
+               "Lost meridian tread, key, bearing or copper gore.", [])
+        from . import victoria
+        yield ("victoria", victoria.intact(document.placements), "Ravine conservatory complete.",
+               "Lost bridge key, iron bow, sash, heating duct, palm or citrus stair.", [])
         from . import palmenhof
         yield ("palmenhof", palmenhof.intact(document.placements), "North palm court complete.",
                "Missing garden arch, glass, tree, firebed or rise.", [])
@@ -380,6 +395,12 @@ def rule_checks(document, _form):
         from . import schatz
         from . import gericht
         from . import lanzen
+        from . import kasse
+        from . import schoeffen
+        yield ("schoeffen", schoeffen.intact(document.placements), "Family courts complete.",
+               "Missing gaol ironwork, court furniture, bearing fin, tier, tread or key.", [])
+        yield ("kasse", kasse.intact(document.placements), "Audit gallery complete.",
+               "Missing suspension, vault key, table, stair or coffer.", [])
         yield ("lanzen", lanzen.intact(document.placements), "Armoury complete.",
                "Missing shield, lance, gate corbel, key or tread.", [])
         yield ("gericht", gericht.intact(document.placements), "Jury bridge, tribunal and cells complete.",

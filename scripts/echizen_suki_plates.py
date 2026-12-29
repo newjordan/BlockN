@@ -7,9 +7,13 @@ from .tenshukaku_plates import COLORS, OUT, compare, export, reload
 
 
 def build(path):
+    four_bar(path,members,groups,.78,'Cascade dip',41,5)
+
+
+def four_bar(path,members,groups,radius,label,angle,delay):
     export(path,members)
     def populate(doc,nodes,ids,anim,accessor):
-        anim['name'] = 'Cascade dip'
+        anim['name'] = label
         t = np.linspace(0,8,385)
         clock = accessor(t[:,None],'SCALAR')
         roots = doc['scenes'][0]['nodes']
@@ -24,12 +28,12 @@ def build(path):
                 mat = nodes[i]['matrix']
                 mat[12:15] = (np.array(mat[12:15])-pivot).tolist()
             bay,i = divmod(j,3)
-            a = np.deg2rad(41)*np.sin(t*np.pi/2-bay*np.pi/5)
+            a = np.deg2rad(angle)*np.sin(t*np.pi/2-bay*np.pi/delay)
             roots.append(len(nodes))
             node = dict(children=children,translation=pivot)
             if i==2:
                 field,kind = 'translation','VEC3'
-                values = pivot + np.column_stack((.78*(np.cos(a)-1),.78*np.sin(a),0*t))
+                values = pivot + np.column_stack((radius*(np.cos(a)-1),radius*np.sin(a),0*t))
             else:
                 field,kind = 'rotation','VEC4'
                 values = np.column_stack((0*t,0*t,np.sin(a/2),np.cos(a/2)))

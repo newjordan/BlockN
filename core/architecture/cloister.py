@@ -221,6 +221,9 @@ def vaulted_garth(church, center, span):
     if c.dormitory:
         from .abbey import dormitory
         dormitory(c, origin+17.1, center-8.5)
+        if c.papier:
+            from .papier import papier
+            papier(c)
     if c.refectory:
         from .abbey import refectory
         refectory(c, origin+7.5, center-8.5)

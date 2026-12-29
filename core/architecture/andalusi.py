@@ -58,7 +58,7 @@ FORMS = {form.name: form for form in (
          "Andalusi hypostyle mosque: two tiers of arches over a forest of columns, a court, a square minaret",
          (26, 40, 38), ("cordoba", "maqsura", "almanzor"),
          frozenset({"column_shaft", "arcade_arch", "beam", "minaret_wall", "mihrab"}),
-         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka", "rukham", "rasad", "xativa", "maydan", "zayt", "kitab", "attar", "mizan"),
+         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka", "rukham", "rasad", "xativa", "maydan", "zayt", "kitab", "attar", "mizan", "qalam", "fidda", "saah"),
          rules={"bays": [7, 19], "bays_step": 2, "bays_meaning": "odd number of naves across the prayer hall",
                 "levels": [4, 10], "levels_meaning": "bays each nave runs from the court to the qibla wall",
                 "width": [12, 64], "height": [26, 62], "depth": [20, 72],
@@ -158,6 +158,8 @@ class Mosque(Coursed):
         sky = self.request.parameters.get("rasad")
         arena = self.request.parameters.get("maydan")
         oil = self.request.parameters.get("zayt")
+        if self.request.parameters.get("qalam") and (self.request.parameters.get("mizan") or self.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
+            raise ValueError("Qalam requires the east outlet")
         if self.request.parameters.get("mizan") and (self.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
             raise ValueError("Mizan requires the east outlet")
         if self.request.parameters.get("attar") and (oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
@@ -182,14 +184,31 @@ class Mosque(Coursed):
             raise ValueError("Azud requires the east outlet")
         if palace and self.request.parameters.get("dyeworks"):
             raise ValueError("Mirage and Indigo occupy the same aqueduct outlet")
-        lift = self.request.parameters.get("mizan") or self.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
+        lift = self.request.parameters.get("qalam") or self.request.parameters.get("mizan") or self.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
+        if self.request.parameters.get("saah"):
+            if lift or self.request.parameters.get("fidda"):
+                raise ValueError("Saah needs the undivided east outlet")
+            lift = True
+        if self.request.parameters.get("fidda"):
+            if lift and any(self.request.parameters.get(k) for k in FORMS["andalusi-mosque"].parameters if k not in ("fidda", "watercourt", "noria")):
+                raise ValueError("Fidda requires the east outlet")
+            lift = True
         if self.request.parameters.get("watercourt") or lift:
             from .watercourt import build_court
             build_court(self)
             if lift:
                 from .albolafia import build_noria
                 build_noria(self)
-                if self.request.parameters.get("mizan"):
+                if self.request.parameters.get("saah"):
+                    from .saah import compose
+                    compose(self)
+                elif self.request.parameters.get("fidda"):
+                    from .fidda import compose
+                    compose(self)
+                elif self.request.parameters.get("qalam"):
+                    from .qalam import compose
+                    compose(self)
+                elif self.request.parameters.get("mizan"):
                     from .mizan import compose
                     compose(self)
                 elif self.request.parameters.get("attar"):
@@ -654,12 +673,24 @@ def rule_checks(document, form):
     palace = document.request.parameters.get("mirage")
     oil = document.request.parameters.get("zayt")
     arena = document.request.parameters.get("maydan")
-    lift = document.request.parameters.get("mizan") or document.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
+    lift = document.request.parameters.get("saah") or document.request.parameters.get("fidda") or document.request.parameters.get("qalam") or document.request.parameters.get("mizan") or document.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
     if lift:
         from .albolafia import RISE, intact, faults
         m = Mosque(document.request)
         m.plan()
         m.y_f += RISE
+        if document.request.parameters.get("saah"):
+            from . import saah
+            ok = saah.intact(placements) and not any(saah.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("saah", ok, "Hours connected.", "Broken clepsydra, court, arcade or channel.", [])
+        if document.request.parameters.get("fidda"):
+            from . import fidda
+            ok = fidda.intact(placements) and not any(fidda.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("fidda", ok, "Convoy connected.", "Lost crossing, crusher, assay dome or race.", [])
+        if document.request.parameters.get("qalam"):
+            from . import qalam
+            ok = qalam.intact(placements) and not any(qalam.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("qalam", ok, "Cascade connected.", "Lost mill, rib, race or passage.", [])
         if document.request.parameters.get("mizan"):
             from . import mizan
             ok = mizan.intact(placements) and not any(mizan.faults(m, [(_lo(p), _hi(p)) for p in placements]))

@@ -891,3 +891,191 @@ def test_havre_bridge_and_slip_damage():
         assert list(blocked(local[local[:,:,1].max(1)<y-.06],sample))
         wall = box(extents=(.3,.4,.3)).apply_translation([x,y+1,z])
         assert list(blocked(np.concatenate([local,wall.triangles]),sample))
+
+
+def test_vigiles_processions_and_crown_damage():
+    from core.architecture.vigiles import faults, route
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'vigiles':True}))
+    c.foundation(); c.apse()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, belts, road, lids = {}, {}, [], set()
+    for b in blocks:
+        m,p = b.mesh,b.parameters
+        if 'galilee_key' in p:
+            key = p['galilee_key']
+            rings.setdefault((key[1],round(m.bounds[0,2],2)),{})[key[-1]] = m
+        k = p.get('vigiles','')
+        if isinstance(k,tuple):
+            if k[0]=='lid':
+                lids.add(k)
+            if isinstance(k[0],tuple) and k[0][0]=='belt':
+                belts.setdefault(k[0],{})[k[1]] = m
+        if m.bounds[0,1]<2.5 and m.bounds[1,2]>32:
+            road.append((k,m.triangles))
+    assert len(lids)==84 and len(rings)==136 and len(belts)==9
+    for ring in rings.values():
+        chain = [ring[i] for i in range(21)]
+        assert bonded(chain) and not bonded(chain[:10]+chain[11:])
+    for ring in belts.values():
+        chain = [ring[i] for i in range(64)]
+        assert bonded(chain+chain[:1])
+        for i in range(64):
+            assert not bonded([chain[i-1],chain[(i+1)%64]])
+    tri = np.concatenate([t for _,t in road])
+    assert not list(faults(tri))
+    for key in ('link','landing','walk','garth','overpass','raft','upper'):
+        assert next(faults(np.concatenate([t for k,t in road if k!=key])),None)
+    for x,z,y in route():
+        if abs(x)!=10 or not 38<z<56:
+            continue
+        sample = [(x,z,y+11)]
+        local = tri[(abs(tri[:,:,0]-x).min(1)<3)&(abs(tri[:,:,2]-z).min(1)<2)] + [0,11,0]
+        assert not list(blocked(local,sample))
+        assert list(blocked(local[local[:,:,1].max(1)<y+10.94],sample))
+        wall = box(extents=(.3,.4,.3)).apply_translation([x,y+12,z])
+        assert list(blocked(np.concatenate([local,wall.triangles]),sample))
+
+
+def test_vitrail_lehrs_glazing_and_panel_bridge_damage():
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', parameters={'vitrail':True}))
+    c.foundation(); c.apse()
+    # The plate verifier exercises the full scene. Compile just the bond
+    # chains and the vertical pavement stacks needed for damage injection.
+    def relevant(p):
+        x,y,z = p.position
+        w,h,d = p.dimensions
+        return (p.id==c.root or 'galilee_key' in p.parameters or 'quarry' in p.parameters
+                or abs(x)<=w/2+.01 and z+d/2>24 and y-h/2<18)
+    selected = [p for p in c.placements if relevant(p)]
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,selected)).scene.blocks
+    rings, panels, road = {}, {}, []
+    for b in blocks:
+        m,p = b.mesh,b.parameters
+        if 'galilee_key' in p:
+            x,y,j,i = p['galilee_key']
+            rings.setdefault((x,y,round(m.bounds[0,2],2)),{})[i] = m
+        if 'quarry' in p:
+            key,j,i = p['quarry']
+            panels.setdefault((key,j),{})[i] = m
+        if m.bounds[1,2]>24 and m.bounds[0,1]<18:
+            road.append((p.get('vitrail'),m.triangles))
+    assert len(panels)==39 and len(rings)==320
+    for ring in rings.values():
+        chain = [ring[i] for i in range(21)]
+        assert bonded(chain) and not bonded(chain[:10]+chain[11:])
+    for ring in panels.values():
+        chain = [ring[i] for i in range(16)]
+        assert bonded(chain+chain[:1])
+        for i in range(16):
+            assert not bonded([chain[i-1],chain[(i+1)%16]])
+    tri = np.concatenate([t for _,t in road])
+    from core.architecture.stone_routes import blocked
+    keys = ['low','high','hall','nose',*(('yard',j) for j in range(3))]
+    samples = [(0,39,.45),(0,39,15.75),(0,66,.45),(0,28,15.75),
+               *((0,90+12*j,-1.55-2*j) for j in range(3))]
+    for j in range(3):
+        for i in range(10):
+            keys.append(('step',j,i))
+            samples.append((0,82.2+12*j+.4*i,.45-2*j-.2*(i+1)))
+    lo, hi = tri.min(1), tri.max(1)
+    ids = np.repeat([keys.index(k) if k in keys else -1 for k,t in road], [len(t) for k,t in road])
+    for i,(x,z,y) in enumerate(samples):
+        mask = (lo[:,0]<=x+.01)&(hi[:,0]>=x-.01)&(lo[:,2]<=z+.01)&(hi[:,2]>=z-.01)
+        local = tri[mask]+[0,11,0]
+        point = [(x,z,y+11)]
+        assert not list(blocked(local,point))
+        assert list(blocked(local[ids[mask]!=i],point))
+        wall = box(extents=(.3,.4,.3)).apply_translation([x,y+12,z])
+        assert list(blocked(np.concatenate([local,wall.triangles]),point))
+
+
+def test_orfevre_three_bridges_and_crypt_damage():
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', parameters={'orfevre':True}))
+    c.foundation(); c.apse()
+    # The plate verifier exercises the full scene. Compile just the bond
+    # chains and the vertical pavement stacks needed for damage injection.
+    def relevant(p):
+        x,y,z = p.position
+        w,h,d = p.dimensions
+        return (p.id==c.root or 'galilee_key' in p.parameters
+                or min(abs(x-a) for a in (-12,0,12))<=w/2+.01 and z+d/2>24 and y-h/2<18)
+    selected = [p for p in c.placements if relevant(p)]
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,selected)).scene.blocks
+    rings, road = {}, []
+    for b in blocks:
+        m,p = b.mesh,b.parameters
+        if 'galilee_key' in p:
+            x,y,j,i = p['galilee_key']
+            rings.setdefault((x,y,round(m.bounds[0,2],2)),{})[i] = m
+        if m.bounds[1,2]>24 and m.bounds[0,1]<18:
+            road.append((p.get('orfevre'),m.triangles))
+    assert len(rings)==312
+    for ring in rings.values():
+        chain = [ring[i] for i in range(21)]
+        assert bonded(chain) and not bonded(chain[:10]+chain[11:])
+    tri = np.concatenate([t for _,t in road])
+    from core.architecture.stone_routes import blocked
+    keys = ['road','nose',('cross',36),('cross',44)]
+    samples = [(0,54,.45),(0,28,15.75),(0,36,15.75),(0,44,15.75)]
+    for x in (-12,0,12):
+        keys.extend([('bridge',x),('crypt',x),('hall',x)])
+        samples.extend([(x,56,15.75),(x,72,.45),(x,72,15.75)])
+        if x:
+            keys.append(('return',x//12))
+            samples.append((x,40,15.75))
+    lo, hi = tri.min(1), tri.max(1)
+    ids = np.repeat([keys.index(k) if k in keys else -1 for k,t in road], [len(t) for k,t in road])
+    for i,(x,z,y) in enumerate(samples):
+        mask = (lo[:,0]<=x+.01)&(hi[:,0]>=x-.01)&(lo[:,2]<=z+.01)&(hi[:,2]>=z-.01)
+        local = tri[mask]+[0,11,0]
+        point = [(x,z,y+11)]
+        assert not list(blocked(local,point))
+        assert list(blocked(local[ids[mask]!=i],point))
+        wall = box(extents=(.3,.4,.3)).apply_translation([x,y+12,z])
+        assert list(blocked(np.concatenate([local,wall.triangles]),point))
+
+
+def test_soufflet_wind_houses_and_processional_loft_damage():
+    from core.architecture.soufflet import extend, flights, Z
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', parameters={'soufflet':True}))
+    assert c.openwork
+    extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, ranks, folds, paving = {}, {}, set(), {}
+    for b in blocks:
+        p,m = b.parameters,b.mesh
+        if 'galilee_key' in p:
+            x,y,j,i = p['galilee_key']
+            rings.setdefault((x,y,j),{})[i] = m
+        if 'rank' in p:
+            ranks.setdefault(p['rank'],[]).append(m.bounds[:,1])
+        if 'fold' in p:
+            folds.add(p['fold'])
+        if 'soufflet' in p:
+            paving.setdefault(p['soufflet'],[]).append(m.triangles)
+    assert len(rings)==216 and len(ranks)==35
+    assert folds=={(s,j,k,i) for s in (-1,1) for j in range(3) for k in range(4) for i in range(9)}
+    for ring in rings.values():
+        chain = [ring[i] for i in range(21)]
+        assert bonded(chain) and not bonded(chain[:10]+chain[11:])
+    for (bank,k), drums in ranks.items():
+        lo,hi = np.array(sorted(drums,key=lambda d:d[0])).T
+        assert np.isclose(lo[0],14.45 if bank else 17.13)
+        assert np.allclose(lo[1:],hi[:-1])
+        assert np.isclose(hi[-1]-lo[0],(9,7,10)[abs(bank)]-.54*abs(k))
+    for s in (-1,1):
+        for j,a,y,n in flights():
+            for i in range(n):
+                x,z,h = s*(a+12-.26*n+.13+.26*i),Z-10,y-.2*(i+1)
+                tri = np.concatenate(paving['step',s,j,i])
+                point = [(x,z,h)]
+                assert not list(blocked(tri,point))
+                assert list(blocked(tri[tri[:,:,1].max(1)<h-.01],point))
+                wall = box(extents=(.2,.4,.2)).apply_translation([x,h+1,z])
+                assert list(blocked(np.concatenate([tri,wall.triangles]),point))

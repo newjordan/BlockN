@@ -817,3 +817,167 @@ def test_pyrsos_damage():
         x,v,y = list(route())[86+3*i+1]
         keep = np.array([b.parameters.get('torch')!=('ramp',i) for b in blocks])
         assert list(blocked(tri[nearby(x,v)&keep[labels]],[(x,z+v,y)]))
+
+
+def test_metaxa_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.metaxa import DATUM, faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,metaxa=True)))
+    doc = c.compose()
+    assert sum('silk' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    lo,hi = tri.min(1),tri.max(1)
+    def nearby(x,v):
+        return (lo[:,0]<=x+.01)&(hi[:,0]>=x-.01)&(lo[:,2]<=z+v+.01)&(hi[:,2]>=z+v-.01)
+    for x,v,y in list(route())[::10]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+DATUM+1,z+v])
+        assert list(blocked(np.concatenate([tri[nearby(x,v)],obstruction.triangles]),[(x,z+v,y+DATUM)]))
+    from core.architecture.metaxa import signature
+    groups = {}
+    for p in doc.placements:
+        key = signature(p)
+        if key is not None:
+            groups.setdefault(key,[]).append(p)
+    keys = [k for k in groups if isinstance(k,str) and k.startswith('metaxa.')]
+    assert len(keys)==73
+    critical = [g[0] for g in groups.values()]
+    assert intact(critical)
+    cuts = keys + [('axle',i) for i in range(5)]
+    cuts += [(('rim',0,i,s),0) for i in range(24) for s in (-1,1)]
+    cuts += [(('skein',i),0) for i in range(6)]
+    for j in range(3):
+        cuts += [('shell',j,k,9) for k in range(15)]
+        for s in (-1,1):
+            cuts += [(('warp',j,s,t,0),0) for t in (-2,2)]
+            for tag in [('dye',j,s),('fan',j,f'{s:+d}+1')]:
+                assert not intact(p for k,g in groups.items() if k!=tag for p in g)
+    for key in cuts:
+        lost, = groups[key]
+        assert not intact(p for p in critical if p is not lost)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for j in range(3):
+        for i in range(10):
+            v,y = -52.2-12*j-.4*i,.2-2*j-.2*i
+            keep = np.array([b.parameters.get('silk')!=('step',j,i) for b in blocks])
+            assert list(blocked(tri[nearby(0,v)&keep[labels]],[(0,z+v,y+DATUM)]))
+
+
+def test_pege_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.pege import DATUM, faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,pege=True)))
+    doc = c.compose()
+    assert sum('springwork' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)-2
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    lo,hi = tri.min(1),tri.max(1)
+    def nearby(x,v):
+        return (lo[:,0]<=x+.01)&(hi[:,0]>=x-.01)&(lo[:,2]<=z+v+.01)&(hi[:,2]>=z+v-.01)
+    for x,v,y in list(route())[::10]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+DATUM+1,z+v])
+        assert list(blocked(np.concatenate([tri[nearby(x,v)],obstruction.triangles]),[(x,z+v,y+DATUM)]))
+    from core.architecture.pege import signature
+    groups = {}
+    for p in doc.placements:
+        key = signature(p)
+        if key is not None:
+            groups.setdefault(key,[]).append(p)
+    keys = [k for k in groups if isinstance(k,str) and k.startswith('pege.')]
+    assert len(keys)==36
+    critical = [g[0] for g in groups.values()]
+    assert intact(critical)
+    cuts = keys[:]
+    for j in range(3):
+        cuts += [('skin',j,k,(k*7)%64) for k in range(20)]
+        for s in (-1,1):
+            cuts += [('pipe',j,s,k) for k in range(2)]
+            cuts += [('boiler',j,s,k,9) for k in range(5)]
+        for v in range(4,12):
+            for k in range(5):
+                assert not intact(p for p in critical if signature(p)!=('pila',j,0,v,k))
+    for key in cuts:
+        lost, = groups[key]
+        assert not intact(p for p in critical if p is not lost)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for j in range(3):
+        for i in range(10):
+            v,y = -.2-12*j-.4*i,.2-2*j-.2*i
+            keep = np.array([b.parameters.get('springwork')!=('step',j,i) for b in blocks])
+            assert list(blocked(tri[nearby(0,v)&keep[labels]],[(0,z+v,y+DATUM)]))
+
+
+def test_limen_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.limen import DATUM, faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,limen=True)))
+    doc = c.compose()
+    assert sum('naval' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)-2
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    lo,hi = tri.min(1),tri.max(1)
+    def nearby(x,v):
+        return (lo[:,0]<=x+.01)&(hi[:,0]>=x-.01)&(lo[:,2]<=z+v+.01)&(hi[:,2]>=z+v-.01)
+    for x,v,y in list(route())[::10]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+DATUM+1,z+v])
+        assert list(blocked(np.concatenate([tri[nearby(x,v)],obstruction.triangles]),[(x,z+v,y+DATUM)]))
+    from core.architecture.limen import signature
+    groups = {}
+    for p in doc.placements:
+        key = signature(p)
+        if key is not None:
+            groups.setdefault(key,[]).append(p)
+    keys = [k for k in groups if isinstance(k,str) and k.startswith('limen.')]
+    assert len(keys)==62
+    critical = [g[0] for g in groups.values()]
+    assert intact(critical)
+    cuts = keys + [('belt',i) for i in range(64)]
+    for i in range(64):
+        cuts.extend([('sail',i,i%10),('cap',i,i%18)])
+    for key in cuts:
+        lost, = groups[key]
+        assert not intact(p for p in critical if p is not lost)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for x,v,y in route():
+        if x==-4.5 and v>-38 and round((-v-8)%10,2)>=6:
+            j = int((-v-8)//10)
+            key = ('step',j,round((-v-14.2-10*j)/.4))
+        elif x>10 and y>.4:
+            k = round((y-.6)/.2)
+            i = round(np.arctan2(v+21,x-10)*60/np.pi-.5)
+            key = ('tread',k//2,i,k%2)
+        else:
+            continue
+        ids = np.flatnonzero(nearby(x,v))
+        keep = [n for n in ids if blocks[labels[n]].parameters.get('naval')!=key]
+        assert list(blocked(tri[keep],[(x,z+v,y+DATUM)])),key

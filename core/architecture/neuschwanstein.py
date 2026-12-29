@@ -267,6 +267,8 @@ def compose(c):
     skew(start)
     from .palmenhof import garden as palms
     palms(c,X,Y,Z)
+    from .sternwarte import observatory
+    observatory(c,X,Y,Z)
     range_(-45,-12,-5.4,11.6,0,33.8,46.2,7,5)
     from .palas import singers_hall
     singers_hall(c,X,Y,Z)

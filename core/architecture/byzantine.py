@@ -55,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
-         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos", "gnapheion", "prokonnesos", "hyalos", "porphyra", "loutra", "pyrsos"),
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos", "gnapheion", "prokonnesos", "hyalos", "porphyra", "loutra", "pyrsos", "metaxa", "pege", "limen"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -258,6 +258,28 @@ class Church(Coursed):
         if torch:
             from .pyrsos import pyrsos
             pyrsos(self)
+        silk = self.request.parameters.get('metaxa', False)
+        if not isinstance(silk, bool) or (silk and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music, docks, wool, marble, glass, purple, steam, torch)))):
+            raise ValueError('metaxa requires a free triconch forecourt')
+        if silk:
+            from .metaxa import metaxa
+            metaxa(self)
+        spring = self.request.parameters.get('pege', False)
+        if not isinstance(spring, bool) or (spring and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music, docks, wool, marble, glass, purple, steam, torch, silk)))):
+            raise ValueError('pege requires a free triconch forecourt')
+        if spring:
+            from .pege import pege
+            pege(self)
+        naval = self.request.parameters.get('limen', False)
+        if not isinstance(naval, bool) or (naval and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music, docks, wool,
+                 marble, glass, purple, steam, torch, silk, spring)))):
+            raise ValueError('limen requires a free triconch forecourt')
+        if naval:
+            from .limen import limen
+            limen(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -968,6 +990,15 @@ def choir_clear(c, boxes):
     if c.request.parameters.get("lavra") or c.request.parameters.get("sinai"):
         from .meteora import DATUM
         lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
+    if c.request.parameters.get("limen"):
+        from .limen import DATUM
+        lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
+    if c.request.parameters.get("pege"):
+        from .pege import DATUM
+        lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
+    if c.request.parameters.get("metaxa"):
+        from .metaxa import DATUM
+        lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
     extent = c.W / 2 + c.choir_radius
     sill = c.line(.38*c.choir_spring)
     for x, y, dx, dy, dz in ((0, .32, extent-1, 2.1, .65),
@@ -1039,6 +1070,21 @@ def rule_checks(document, form):
             from .pyrsos import intact
             yield ('pyrsos', intact(placements), 'Signal tower complete.',
                    'Broken ramp, lantern or aqueduct.', [])
+
+        if document.request.parameters.get('limen'):
+            from .limen import intact
+            yield ('limen', intact(placements), 'Naval assembly complete.',
+                   'Broken lantern, theatre, header stair or arcade.', [])
+
+        if document.request.parameters.get('pege'):
+            from .pege import intact
+            yield ('pege', intact(placements), 'Caldarium complete.',
+                   'Broken furnace, pila, dome or arcade.', [])
+
+        if document.request.parameters.get('metaxa'):
+            from .metaxa import intact
+            yield ('metaxa', intact(placements), 'Silk fortress complete.',
+                   'Broken mill, loom bridge or aqueduct.', [])
 
         if document.request.parameters.get('hyalos'):
             from .hyalos import intact
@@ -1292,7 +1338,8 @@ def rule_checks(document, form):
            [p.id for group in arms.values() for p in group] + [p.id for p in covers] if not ok else [])
 
     # 9. Follow the central crown from the shell through the oculus cap to the finial.
-    roofs = max((float(_points(p)[:, 1].max()) for p in roles["roof"] if not p.parameters.get("pharos") and not p.parameters.get("torch")), default=0.0)
+    roofs = max((float(_points(p)[:, 1].max()) for p in roles["roof"] if not p.parameters.get("pharos") and not p.parameters.get("torch")
+                 and not p.parameters.get("naval")), default=0.0)
     cross = [p for p in roles["finial"] if "cross" in str(p.parameters.get("construction"))]
     tip = max(cross, key=lambda p: _hi(p)[1], default=None)
     caps = [p for p in roles["cornice"] if p.parameters.get("construction") == "lead cap"

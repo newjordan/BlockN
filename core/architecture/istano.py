@@ -14,9 +14,9 @@ def fork(x, z, seat):
     yield 'drive', extrude_profile(key,.6).apply_translation((x,seat,z))
 
 
-def roof(a, b, eave, rise, n):
+def roof(a, b, eave, rise, n, *, overhang=1.5):
     """Common station grid for ijuk courses, exposed rib soffits and gable screens."""
-    width = a+1.5
+    width = a+overhang
     depth = b+2
     nx = int(4*width)
 

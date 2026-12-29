@@ -53,7 +53,9 @@ def palace(c,X,Y,Z):
     for s in (-1,1):
         for h,t,n in ((FLOOR,30,7),(30,36,14)):
             arcade('z',13.6*s,44,28,n,h,t,9.8/n,t-2.8)
-        bed('dress',13.3*s,14*s,31,58,FLOOR,23)
+        bed('dress',13.3*s,14*s,33 if s==1 else 31,58,FLOOR,23)
+    from .logen import build
+    build(c,X,Y,Z,bed)
     # Two stair rises per bench. A level ambulatory bypasses the rake on both sides.
     for i in range(40):
         z = 54-.5*i

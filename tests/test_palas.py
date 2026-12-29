@@ -374,3 +374,67 @@ def test_beize_damage():
         assert not clear(boxes+[f])
         assert not clear([b for b in boxes if abs(b.high[1]-f.low[1])>1e-5
                           or b.overlap(f,2)<.01 or b.overlap(f,0)<.01])
+
+
+def test_victoria_damage():
+    from collections import Counter
+    from core.architecture.victoria import intact, clear, route, signature, COUNTS
+    parts = build_document(BuildRequest(product=BAVARIA,seed=41)).placements
+    sample = {signature(p):p for p in parts}
+    sample.pop(None)
+    assert Counter(k for k,v in sample)==COUNTS
+    assert intact(parts)
+    assert sum(p.position[2]<-84 and -81<p.position[0]<-57 for p in parts)>10000
+    boxes = [Bounds.of(p) for p in parts if -82<p.position[0]<-56 and p.position[1]>20 and p.position[2]<0]
+    paths = list(route())
+    for f in paths:
+        assert not any(b.intersects(f) for b in boxes), (f,[b for b in boxes if b.intersects(f)][:2])
+    assert len(paths)==50 and clear(boxes)
+    for key in sample:
+        assert not intact(p for k,p in sample.items() if k!=key)
+    for f in paths[::4]:
+        assert not clear(boxes+[f])
+        assert not clear([b for b in boxes if abs(b.high[1]-f.low[1])>1e-5
+                          or b.overlap(f,2)<.01 or b.overlap(f,0)<.01])
+
+
+def test_logen_damage():
+    from collections import Counter
+    from core.architecture.logen import mark, intact, routes, faults, COUNTS, AXIS
+    parts = build_document(BuildRequest(product=BAVARIA,seed=41)).placements
+    site = [p for p in parts if AXIS+9<p.position[0]<AXIS+33 and -59<p.position[2]<-29]
+    assert sum(p.position[0]>AXIS+14 for p in site)>10000
+    sample = {mark(p):p for p in site if mark(p)}
+    assert Counter(k for k,v in sample)==COUNTS and intact(site)
+    boxes = list(map(Bounds.of,site))
+    bad = list(faults(boxes))
+    assert not bad, [(f,[b for b in boxes if b.intersects(f)][:2]) for f in bad[:4]]
+    for lost in sample:
+        assert not intact(p for k,p in sample.items() if k!=lost)
+    lanes = list(routes())
+    assert len(lanes)==100 and list(faults(boxes+lanes))==lanes
+    for f in lanes[::9]+lanes[-5:]:
+        bed = next(b for b in boxes if abs(b.high[1]-f.low[1])<1e-5 and
+                   b.overlap(f,0)>.04 and b.overlap(f,2)>.04)
+        assert f in faults(b for b in boxes if b is not bed)
+
+
+def test_sternwarte_damage():
+    from collections import Counter
+    from core.architecture.sternwarte import mark, intact, routes, faults, COUNTS
+    parts = build_document(BuildRequest(product=BAVARIA,seed=41)).placements
+    site = [p for p in parts if p.position[2]<-154]
+    assert sum(p.position[2]<-156 for p in site)>10000
+    sample = {mark(p):p for p in site if mark(p)}
+    assert Counter(k for k,v in sample)==COUNTS and intact(site)
+    boxes = list(map(Bounds.of,site))
+    bad = list(faults(boxes))
+    assert not bad, [(f,[b for b in boxes if b.intersects(f)][:2]) for f in bad[:4]]
+    for lost in sample:
+        assert not intact(p for k,p in sample.items() if k!=lost)
+    lanes = list(routes())
+    assert len(lanes)==72 and list(faults(boxes+lanes))==lanes
+    for f in lanes[7:67]:
+        bed = next(b for b in boxes if abs(b.high[1]-f.low[1])<1e-5 and
+                   b.overlap(f,0)>.04 and b.overlap(f,2)>.04)
+        assert next(faults(b for b in boxes if b is not bed))==f

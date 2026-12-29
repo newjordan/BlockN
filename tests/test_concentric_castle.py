@@ -483,3 +483,119 @@ def test_sielstein_damage():
         assert next(faults([b for t,b in walks if t!=lost]))
     for lane in lanes():
         assert lane in list(faults([b for _,b in walks]+[lane]))
+
+
+def test_spital_damage():
+    from core.architecture.spital import build_document, lanes, faults
+    ps = build_document().placements
+    boxes = list(map(Bounds.of,ps))
+    assert len(ps)>10000 and not list(faults(boxes))
+    keys = [p.parameters for p in ps if p.parameters.get('keystone')]
+    assert len(keys)==241
+    assert {p['infirmary'] for p in keys if p.get('rib')}==set(range(0,26,6))
+    assert {p['cistern'] for p in keys if 'cistern' in p}=={(z,i) for z in (-6,0,6) for i in range(26)}
+    for lost in keys:
+        assert len({p['host_id'] for p in keys if p is not lost})==240
+    near = [(p.parameters,b) for p,b in zip(ps,boxes) if b.low[1]<8.4 and b.high[1]>0 and abs(b.low[2])<20]
+    for lane in lanes():
+        local = [b for _,b in near if lane.overlap(b,0)>0 and lane.overlap(b,2)>0]
+        assert lane in faults(local+[lane])
+    tags = {p['landing'] for p,_ in near if 'landing' in p}
+    assert len(tags)==8
+    for tag in tags:
+        assert next(faults([b for p,b in near if p.get('landing')!=tag]))
+    # Check both sloping end planes from mesh vertices, not just the AABB crown.
+    strips = {p.parameters['incline']:p for p in ps if 'incline' in p.parameters and p.role=='bridge'}
+    assert len(strips)==168
+    def continuous(parts):
+        for k in range(3):
+            for i in range(14):
+                for j in range(4):
+                    p = parts.get((k,i,j,'bridge'))
+                    if not p:
+                        return False
+                    corners = {tuple(round(a+b*c,5) for a,b,c in zip(p.position,p.dimensions,v))
+                               for v in p.parameters['vertices']}
+                    for u in (i,i+1):
+                        for z in (j-2,j-1):
+                            if (-67+20*k+u,round(2*k+u/7,5),z) not in corners:
+                                return False
+        return True
+    assert continuous(strips)
+    for key in strips:
+        assert not continuous({k:v for k,v in strips.items() if k!=key})
+    cots = {p['cot']:b for p,b in near if 'cot' in p}
+    beds = {k[:-1] for k in cots if k[-1]=='bed'}
+    assert len(beds)==36
+    def supported(parts):
+        for k in beds:
+            deck,pad = parts.get((*k,'bed')),parts.get((*k,'pad'))
+            if not deck or not pad or abs(deck.high[1]-pad.low[1])>1e-5:
+                return False
+            for s in (-1,1):
+                for t in (-1,1):
+                    leg = parts.get((*k,s,t))
+                    if not leg or abs(leg.high[1]-deck.low[1])>1e-5 or min(leg.overlap(deck,a) for a in (0,2))<.15:
+                        return False
+        return True
+    assert supported(cots)
+    for key in cots:
+        assert not supported({k:v for k,v in cots.items() if k!=key})
+
+
+def test_tauben_post_roads_and_dispatch_vault_damage():
+    from core.architecture.tauben import build_document, lanes, faults, slopes
+    ps = build_document().placements
+    boxes = list(map(Bounds.of,ps))
+    assert len(ps)>10000 and not list(faults(boxes))
+    assert len(list(lanes()))==78
+    for lane in lanes():
+        local = [b for b in boxes if lane.overlap(b,0)>0 and lane.overlap(b,2)>0]
+        assert lane in faults(local+[lane])
+    for apron in ['hall']+[(s,h) for s in (-1,1) for h in (2,4,6)]:
+        assert next(faults([b for p,b in zip(ps,boxes) if p.parameters.get('apron')!=apron]))
+
+    # Check actual top-edge joins even on the two reverse-pitched returns.
+    strips = {p.parameters['road']:p for p in ps if 'road' in p.parameters}
+    expected = {}
+    for s in (-1,1):
+        for axis,start,cross,d,y in slopes(s):
+            n = 8 if y else 12
+            for i in range(n):
+                for j in range(4):
+                    corners = set()
+                    for k in (i,i+1):
+                        for l in (j-2,j-1):
+                            pt = (start+k*d,round(y+2*k/n,5),cross+l)
+                            corners.add(pt if axis=='x' else pt[::-1])
+                    expected[s,y,i,j] = corners
+    actual = {key:{tuple(round(a+b*v,5) for a,b,v in zip(p.position,p.dimensions,vertex))
+                   for vertex in p.parameters['vertices']} for key,p in strips.items()}
+
+    def joined(parts):
+        return all(points <= parts.get(key,set()) for key,points in expected.items())
+
+    assert len(actual)==224 and joined(actual)
+    for key in actual:
+        assert not joined({k:v for k,v in actual.items() if k!=key})
+
+    crowns = {p.parameters['barrel']:b for p,b in zip(ps,boxes)
+              if p.parameters.get('keystone') and 'barrel' in p.parameters}
+
+    def closed(parts):
+        for s in (-1,0,1):
+            for i in range(30):
+                b = parts.get((s,i))
+                if not b or abs(b.high[1]-(17 if s else 23))>1e-5:
+                    return False
+                if abs(b.low[0]+18-i)>1e-5 or abs(b.high[0]+17-i)>1e-5:
+                    return False
+                if not b.low[2]<6.25*s<b.high[2]:
+                    return False
+        return True
+
+    assert closed(crowns)
+    for key in crowns:
+        assert not closed({k:v for k,v in crowns.items() if k!=key})
+    perches = {p.parameters['perch'] for p in ps if 'perch' in p.parameters}
+    assert len(perches)==30 and len({k[:2] for k in perches})==5

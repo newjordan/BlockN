@@ -92,12 +92,17 @@ def garden(c,X,Y,Z):
             bed('dress',11.6*s-.3,11.6*s+.3,l,l+8,h+1.8,h+2.8)
             for z in (l+1.6,l+6.7):
                 for u in (3,5.5,8,10.5):
+                    if j==2 and s==-1 and z>82 and u in (5.5,8):
+                        u += -.36 if u==5.5 else .36
                     c.lathe('gate',x(u*s),Z(z),[(Y(h+1.8),X(.46)),(Y(h+2.5),X(.6)),(Y(h+2.65),X(.1)),(Y(h+3.5),X(.1))])
                     c.lathe('serpent',x(u*s),Z(z),[(Y(h+3.5),X(.42)),(Y(h+4),X(.94)),(Y(h+4.6),X(.36))])
                     for k in range(6):
                         t = k*pi/3
                         c.drum('gold',x(u*s+.91*cos(t)),Z(z+.91*sin(t)),Y(h+3.9),Y(h+4.13),X(.14),sides=8,fruit=(j,s,z,u,k))
-    bed('dress',-12,12,83.6,84,27.45,28.45)
+    for a,b in ((-12,-8),(-5.5,12)):
+        bed('dress',a,b,83.6,84,27.45,28.45)
+    from .victoria import conservatory
+    conservatory(c,X,Y,Z)
 
 
 def signature(p):

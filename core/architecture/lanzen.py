@@ -76,6 +76,8 @@ def armoury(c, X, Y, N, roof):
             for axis in ('x','z'):
                 across = axis=='x'
                 holes = [(4*j,1.12,y+1,y+4.64,.48,f'{axis}:{k}:{s}:{j}') for j in range(-2,3)]
+                if not across and s>0 and k==3:
+                    holes[2] = (0,1.8,y,y+4,.46,"audit")
                 if across and s<0 and not k:
                     holes[2] = (0,1.8,y,y+4,.58,'door')
                 wall(X0 if across else X0+s*9.5,t+s*9.5 if across else t,
