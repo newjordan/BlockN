@@ -375,3 +375,73 @@ def test_lanzen_damage():
     for tag in [('step',i,5,1) for i in range(6)] + [('rise',i,18) for i in range(3)]:
         index = next(i for i,b in enumerate(blocks) if b.parameters.get('arms')==tag)
         assert next(blocked(tri[ids!=index],points),None),tag
+
+
+def test_kasse_damage():
+    from dataclasses import replace
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.kasse import route, mark, intact
+    from core.architecture.stone_routes import blocked
+    from core.architecture import lanzen
+
+    doc = build_document(BuildRequest(product=EIFEL,seed=41))
+    assert lanzen.intact(doc.placements)
+    site = [p for p in doc.placements if p.position[0]>464 and p.position[2]>100]
+    stones = [p for p in site if mark(p)]
+    assert sum(p.position[0]>472 for p in site)>10000 and intact(stones)
+    for lost in stones:
+        if mark(lost)[0]!='core':
+            assert not intact(p for p in stones if p is not lost)
+    # Only compile the circulation band; full roof and foundation are checked
+    # by the GLB reload. Exclude entire members, never individual triangles.
+    from core.architecture.grammar import Bounds
+    band = [p for p in site if (b:=Bounds.of(p)).low[1]<25.3
+            and b.high[1]>(1 if p.position[0]>580 else 19)]
+    blocks = compile_document(replace(doc,placements=band)).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    points = list(route())
+    assert not list(blocked(tri,points))
+    for x,z,y in points[::32]:
+        plug = box(extents=[.2,.2,.2]).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate((tri,plug.triangles)),[(x,z,y)]))
+    ids = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for k in range(3):
+        for tag in [('step',k,5,1),('turn',k,44)]:
+            index = next(i for i,b in enumerate(blocks) if b.parameters.get('audit')==tag)
+            assert next(blocked(tri[ids!=index],points),None),tag
+
+
+def test_schoeffen_damage():
+    from dataclasses import replace
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.schoeffen import route, mark, intact
+    from core.architecture.stone_routes import blocked
+    from core.architecture import kasse
+
+    doc = build_document(BuildRequest(product=EIFEL,seed=41))
+    assert kasse.intact(doc.placements)
+    site = [p for p in doc.placements if p.position[0]>596 and p.position[2]>98]
+    stones = [p for p in site if mark(p)]
+    assert len(site)>10000
+    from collections import Counter
+    assert intact(stones), Counter(mark(p)[0] for p in stones)
+    for lost in stones:
+        assert not intact(p for p in stones if p is not lost)
+    from core.architecture.grammar import Bounds
+    band = [p for p in site if (b:=Bounds.of(p)).low[1]<27.5
+            and b.high[1]>15.5]
+    blocks = compile_document(replace(doc,placements=band)).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    points = list(route())
+    assert not list(blocked(tri,points))
+    for x,z,y in points[::16]:
+        plug = box(extents=[.2,.2,.2]).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate((tri,plug.triangles)),[(x,z,y)]))
+    ids = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag in [('descent',i,1) for i in (1,20,39)] + [('tier',8+18*k,7) for k in range(4)]:
+        index = next(i for i,b in enumerate(blocks) if b.parameters.get('inquest')==tag)
+        assert next(blocked(tri[ids!=index],points),None),tag

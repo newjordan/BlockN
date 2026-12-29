@@ -65,47 +65,7 @@ def compose(m):
         m.mesh('finial',mesh,part=tag,mill_index=j)
         m.placements[-1].material = color
 
-    # Shaft runs east through twelve staggered tappets; the wheel occupies the headrace only.
-    def radial(tag,j,x,w,a,r,R,t,color):
-        piece(tag,j,hull([(X+x+dx,f+2.1+u*cos(a)-q*sin(a),z+28+u*sin(a)+q*cos(a))
-                          for dx in (-w/2,w/2) for u in (r,R) for q in (-t,t)]),color)
-
-    for i in range(24):
-        a = tau*i/24
-        radial('float',i,0,1.4,a,1.61,2,.05,JADE)
-        for s in (-1,1):
-            radial('felloe',i,s*.58,.14,a,1.54,1.75,.23,IRON)
-            if not i%3:
-                radial('arm',i,s*.58,.14,a,.1,1.56,.09,OCHRE)
-    profile = [(.18*cos(tau*i/24),f+2.1+.18*sin(tau*i/24)) for i in range(24)]
-    for i in range(4):
-        piece('spindle',i,m.plate(profile,4.25,'z',z+28,X+.625+4.25*i),IRON)
-    for x in (-1,2,15):
-        lay('bearing',X+x,0,28,.64,1.92,1.2,OCHRE)
-    for s in (-1,1):
-        lay('mortar',X+8.5,0,29+s*.45,12,.73,.2,JADE)
-        lay('guide',X+8.5,3.4,29+s*.25,13,.26,.16,IRON)
-    for x in (2.25,14.75):
-        lay('cheek',X+x,0,29,.5,3.4,1,OCHRE)
-    lay('pulp',X+8.5,0,29,12,.3,.7,PAPER)
-    for i in range(12):
-        x = 3+i
-        a = tau*i/12
-        radial('cam',i,x,.25,a,.12,.68,.1,OCHRE)
-        lift = max(0,.68*cos(a)-.15) if sin(a)>.25 else 0
-        for tag,y,v,w,h,d,color in [('pestle',.7,29,.25,3.6,.3,IRON),('shoe',.3,29,.62,.4,.56,OCHRE),
-                                    ('tappet',2.25,28.55,.36,.17,.6,OCHRE)]:
-            piece(tag,i,hull([(X+x+u,f+y+lift+b,z+v+c) for u in (-w/2,w/2)
-                              for b in (0,h) for c in (-d/2,d/2)]),color)
-    for v in (24,32):
-        for i in range(5):
-            lay('respond',X+2+3*i,0,v,.8,3,.8)
-            if i:
-                m.ring('gallery_arch','x',X+.5+3*i,z+v,1.1,f+3,.4,f'waraq.line.{v}.{i}',0,.8,'mill')
-        lay('spring',X+8,4.5,v,12.8,.5,.8)
-    for i in range(32):
-        m.ring('gallery_arch','z',z+28,X+1.8+.4*i,3.6,f+5,.4,f'waraq.roof.{i}',0,.4,'mill')
-
+    stamp_hall(m, lay, piece, f, z, 'waraq')
     for v in COURTS:
         cx,cz = X+24,z+v
         for j in range(12):
@@ -165,3 +125,46 @@ def faults(m,boxes,routes=lanes):
         near = [Bounds(lo[i],hi[i]) for i in ids]
         if not paved_below(lane,near) or any(lane.intersects(box) for box in near):
             yield lane
+
+
+def stamp_hall(m, lay, piece, f, z, prefix):
+    # Shaft runs east through twelve staggered tappets; the wheel occupies the headrace only.
+    def radial(tag,j,x,w,a,r,R,t,color):
+        piece(tag,j,hull([(X+x+dx,f+2.1+u*cos(a)-q*sin(a),z+28+u*sin(a)+q*cos(a))
+                          for dx in (-w/2,w/2) for u in (r,R) for q in (-t,t)]),color)
+
+    for i in range(24):
+        a = tau*i/24
+        radial('float',i,0,1.4,a,1.61,2,.05,JADE)
+        for s in (-1,1):
+            radial('felloe',i,s*.58,.14,a,1.54,1.75,.23,IRON)
+            if not i%3:
+                radial('arm',i,s*.58,.14,a,.1,1.56,.09,OCHRE)
+    profile = [(.18*cos(tau*i/24),f+2.1+.18*sin(tau*i/24)) for i in range(24)]
+    for i in range(4):
+        piece('spindle',i,m.plate(profile,4.25,'z',z+28,X+.625+4.25*i),IRON)
+    for x in (-1,2,15):
+        lay('bearing',X+x,0,28,.64,1.92,1.2,OCHRE)
+    for s in (-1,1):
+        lay('mortar',X+8.5,0,29+s*.45,12,.73,.2,JADE)
+        lay('guide',X+8.5,3.4,29+s*.25,13,.26,.16,IRON)
+    for x in (2.25,14.75):
+        lay('cheek',X+x,0,29,.5,3.4,1,OCHRE)
+    lay('pulp',X+8.5,0,29,12,.3,.7,PAPER)
+    for i in range(12):
+        x = 3+i
+        a = tau*i/12
+        radial('cam',i,x,.25,a,.12,.68,.1,OCHRE)
+        lift = max(0,.68*cos(a)-.15) if sin(a)>.25 else 0
+        for tag,y,v,w,h,d,color in [('pestle',.7,29,.25,3.6,.3,IRON),('shoe',.3,29,.62,.4,.56,OCHRE),
+                                    ('tappet',2.25,28.55,.36,.17,.6,OCHRE)]:
+            piece(tag,i,hull([(X+x+u,f+y+lift+b,z+v+c) for u in (-w/2,w/2)
+                              for b in (0,h) for c in (-d/2,d/2)]),color)
+    for v in (24,32):
+        for i in range(5):
+            lay('respond',X+2+3*i,0,v,.8,3,.8)
+            if i:
+                m.ring('gallery_arch','x',X+.5+3*i,z+v,1.1,f+3,.4,f'{prefix}.line.{v}.{i}',0,.8,'mill')
+        lay('spring',X+8,4.5,v,12.8,.5,.8)
+    for i in range(32):
+        m.ring('gallery_arch','z',z+28,X+1.8+.4*i,3.6,f+5,.4,f'{prefix}.roof.{i}',0,.4,'mill')

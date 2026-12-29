@@ -584,3 +584,84 @@ def test_kantar():
     for x,z,y,w in route():
         p = np.array([x,y+5.58,Z+z])
         assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_maslak_damage():
+    import numpy as np
+    from core.architecture.maslak import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'maslak':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if p.parameters.get('maslak')=='pipe' or
+                (p.parameters.get('keystone') and p.parameters['opening_id'].startswith(('kantar.','maslak.')))]
+    assert intact(critical)
+    for p in critical:
+        assert not intact([q for q in critical if q is not p])
+        if 'joint' in p.parameters:
+            x,y,z = p.position
+            p.position = x,y+.15,z
+            assert not intact(critical)
+            p.position = x,y,z
+    for tag in ('rise','deck','walk','fall'):
+        assert next(faults(boxes[[p.parameters.get('maslak')!=tag for p in ps]]))
+    for x,z,y,w in list(route())[::5]:
+        p = np.array([x,y+5.58,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_zincir_sea_gate_damage():
+    import numpy as np
+    from core.architecture.zincir import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'zincir':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not list(faults(boxes)) and avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if (t:=p.parameters).get('zincir') in
+                ('fire','stock','weight','pivot','hanger','anvil') or
+                any(k in t for k in ('arm','flume','link')) or
+                (t.get('keystone') and t['opening_id'].startswith('zincir.'))]
+    assert len(critical)==529 and intact(critical)
+    for p in critical:
+        assert not intact([q for q in critical if q is not p])
+        if any(k in p.parameters for k in ('link','arm','flume')):
+            x,y,z = p.position
+            p.position = x,y+.2,z
+            assert not intact(critical)
+            p.position = x,y,z
+    for tag in ('bed','passage','step','quay'):
+        assert next(faults(boxes[[p.parameters.get('zincir')!=tag for p in ps]]))
+    for x,z,y,w in list(route())[::4]:
+        p = np.array([x,y+5.58,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_darphane_drive_and_stair_damage():
+    import numpy as np
+    from core.architecture.darphane import critical, faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'darphane':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not list(faults(boxes)) and avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    parts = [p for p in ps if critical(p)]
+    assert len(parts)==642 and intact(parts)
+    for p in parts:
+        assert not intact([q for q in parts if q is not p])
+        if p.parameters.get('drive',(None,None))[1]=='race':
+            x,y,z = p.position
+            p.position = x,y+.2,z
+            assert not intact(parts)
+            p.position = x,y,z
+    tags = np.array([p.parameters.get('mint',None) for p in ps],dtype=object)
+    for i in range(60):
+        assert next(faults(boxes[tags!=i]))
+    for x,z,y,w in route():
+        p = np.array([x,y+5.58,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))

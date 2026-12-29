@@ -856,6 +856,10 @@ def compose(c):
         incline(c, X, Y, N, pitched_roof)
         from .reitfels import school
         school(c, X, Y, N)
+        from .gusswerk import foundry
+        foundry(c, X, Y, N, pitched_roof)
+        from .zugturm import batteries
+        batteries(c, X, Y, N, pitched_roof)
         from .brueckenkapelle import chapel
         chapel(c, X, Y, N, pitched_roof)
         from .royal_library import library

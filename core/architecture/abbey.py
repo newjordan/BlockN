@@ -27,10 +27,16 @@ def refectory(c, x, z):
     spring = c.b+5
     c.arch('cloister_portal',x,c.b,z-.3,2.6,4.2,.6,.24)
     c.portal_infill(x,z-.3,2.6,4.2,3.6,spring,depth=.6)
-    if c.kitchen or c.lavatorium or c.charnel or c.vinea or c.hortus or c.granarium or c.maree or c.aumone or c.librairie or c.paradis:
+    if c.kitchen or c.lavatorium or c.charnel or c.vinea or c.hortus or c.granarium or c.maree or c.aumone or c.librairie or c.paradis or c.asile or c.melisse:
         c.arch('cloister_portal',x,c.b,z-18.9,2.6,4,.6,.24)
         c.portal_infill(x,z-18.9,2.6,4,2,spring,depth=.6)
-        if c.paradis:
+        if c.melisse:
+            from .melisse import melisse
+            melisse(c)
+        elif c.asile:
+            from .asile import asile
+            asile(c)
+        elif c.paradis:
             from .paradis import paradis
             paradis(c)
         elif c.librairie:
@@ -45,12 +51,18 @@ def refectory(c, x, z):
         elif c.granarium:
             from .granarium import granarium
             granarium(c)
+            if c.froment:
+                from .froment import froment
+                froment(c)
         elif c.hortus:
             from .hortus import hortus
             hortus(c)
         elif c.vinea:
             from .vinea import vinea
             vinea(c)
+            if c.vendange:
+                from .vendange import vendange
+                vendange(c)
         elif c.charnel:
             from .charnel import requiem
             requiem(c)
@@ -87,7 +99,7 @@ def refectory(c, x, z):
                 stone(part,u,base,v+sign*d*.36,w*.8,.7,.22)
         stone(part,u,base+.7,v,w,.12,d)
 
-    if c.kitchen or c.lavatorium or c.charnel or c.vinea or c.hortus or c.granarium or c.maree or c.aumone or c.librairie or c.paradis:
+    if c.kitchen or c.lavatorium or c.charnel or c.vinea or c.hortus or c.granarium or c.maree or c.aumone or c.librairie or c.paradis or c.asile or c.melisse:
         for sign in (-1,1):
             table(sign*2,0,17.25,1.7,.8,'high_table')
     else:
@@ -140,7 +152,7 @@ def dormitory(c, x, z):
     c.arch('cloister_portal',x,c.b,z-.3,2.6,3.8,.6,.23)
     c.portal_infill(x,z-.3,2.6,3.8,3.6,c.b+4.32,depth=.6)
     for v,y in [(.3,4.32),(18.9,0),(18.9,4.32)]:
-        if c.waterworks and v==18.9 and y:
+        if v==18.9 and ((c.waterworks and y) or (c.papier and not y)):
             c.arch('cloister_portal',x,c.b+y,z-v,2.6,3.8,.6,.23)
             for side in (-1,1):
                 stone('jamb',side*2.45,y,v,2.3,4.32,.6)

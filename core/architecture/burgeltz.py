@@ -1098,6 +1098,10 @@ def compose(c):
     tribunal(c, X, Y, N, pitched_roof)
     from .lanzen import armoury
     armoury(c, X, Y, N, pitched_roof)
+    from .kasse import accounts
+    accounts(c, X, Y, N, pitched_roof)
+    from .schoeffen import hearing
+    hearing(c, X, Y, N, pitched_roof)
 
     # 10. REFLECT NORTH-POSITIVE PLAN INTO GLTF (-Z = NORTH, +X = EAST)
     # =========================================================================

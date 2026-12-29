@@ -255,3 +255,53 @@ def test_reitfels():
         bed=next(q for q in boxes if abs(q.high[1]-lane.low[1])<1e-5 and
                  q.overlap(lane,0)>.05 and q.overlap(lane,2)>.05)
         assert lane in b.faults(q for q in boxes if q is not bed)
+
+
+def test_gusswerk():
+    from collections import Counter
+    from core.architecture import gusswerk as b
+    from core.architecture.members import oversized
+    parts = build_document(BuildRequest(product=SWABIA,seed=41,detail='concept')).placements
+    east = [p for p in parts if p.position[0]>752]
+    fabric = [p for p in east if b.mark(p)]
+    assert b.intact(fabric), Counter(b.mark(p)[0] for p in fabric)
+    from core.architecture.masonry import placement_is_masonry_cube, placement_is_oversized
+    assert not any(placement_is_oversized(p) for p in east if placement_is_masonry_cube(p))
+    big = oversized(east, {'crag'})
+    assert len(east)>10000 and not big, [(p.role,p.dimensions) for p in big[:5]]
+    boxes=list(map(Bounds.of,east))
+    errors=list(b.faults(boxes))
+    assert not errors, [(e,[q for q in boxes if q.intersects(e)][:2]) for e in errors[:4]]
+    for lost in fabric:
+        assert not b.intact(p for p in fabric if p is not lost)
+    lanes=list(b.routes())
+    assert list(b.faults(boxes+lanes))==lanes
+    for lane in lanes[::5]:
+        bed=next(q for q in boxes if abs(q.high[1]-lane.low[1])<1e-5 and
+                 q.overlap(lane,0)>.05 and q.overlap(lane,2)>.05)
+        assert lane in b.faults(q for q in boxes if q is not bed)
+
+
+def test_zugturm():
+    from collections import Counter
+    from core.architecture import zugturm as b
+    from core.architecture.members import oversized
+    parts = build_document(BuildRequest(product=SWABIA,seed=41,detail='concept')).placements
+    east = [p for p in parts if p.position[0]>844]
+    fabric = [p for p in east if b.mark(p)]
+    assert b.intact(fabric), Counter(b.mark(p)[0] for p in fabric)
+    from core.architecture.masonry import placement_is_masonry_cube, placement_is_oversized
+    assert not any(placement_is_oversized(p) for p in east if placement_is_masonry_cube(p))
+    big = oversized(east, {'crag'})
+    assert len(east)>10000 and not big, [(p.role,p.dimensions) for p in big[:5]]
+    boxes=list(map(Bounds.of,east))
+    errors=list(b.faults(boxes))
+    assert not errors, [(e,[q for q in boxes if q.intersects(e)][:2]) for e in errors[:4]]
+    for lost in fabric:
+        assert not b.intact(p for p in fabric if p is not lost)
+    lanes=list(b.routes())
+    assert list(b.faults(boxes+lanes))==lanes
+    for lane in lanes[::3]:
+        bed=next(q for q in boxes if abs(q.high[1]-lane.low[1])<1e-5 and
+                 q.overlap(lane,0)>.05 and q.overlap(lane,2)>.05)
+        assert lane in b.faults(q for q in boxes if q is not bed)
