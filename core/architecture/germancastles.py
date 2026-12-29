@@ -279,6 +279,12 @@ def rule_checks(document, _form):
         from . import falkenhof
         from . import rossburg
         from . import brunnen
+        from . import schiene
+        from . import reitfels
+        yield ("reitfels", reitfels.intact(document.placements), "Riding school complete.",
+               "Lost ramp stone, stable grille, basin or arch key.", [])
+        yield ("schiene", schiene.intact(document.placements), "Incline complete.",
+               "Lost rail, car, magazine key, gun or trophy.", [])
         yield ("brunnen", brunnen.intact(document.placements), "Draw well complete.",
                "Lost bridge key, leat, stair, wheel or bucket member.", [])
         yield ("rossburg", rossburg.intact(document.placements), "Cavalry palace complete.",
@@ -323,6 +329,12 @@ def rule_checks(document, _form):
         from . import echo
         from . import undine
         from . import bergkristall
+        from . import beize
+        yield ("beize", beize.intact(document.placements), "Flying court complete.",
+               "Lost falconry arch key, stair, grille, lure or perch.", [])
+        from . import festspiel
+        yield ('festspiel', festspiel.intact(document.placements), 'North stage and auditorium complete.',
+               'Lost stage rigging, seat, stair, arch key or barrel stone.', [])
         from . import palmenhof
         yield ("palmenhof", palmenhof.intact(document.placements), "North palm court complete.",
                "Missing garden arch, glass, tree, firebed or rise.", [])
@@ -366,6 +378,12 @@ def rule_checks(document, _form):
         from . import weinhaus
         from . import federspiel
         from . import schatz
+        from . import gericht
+        from . import lanzen
+        yield ("lanzen", lanzen.intact(document.placements), "Armoury complete.",
+               "Missing shield, lance, gate corbel, key or tread.", [])
+        yield ("gericht", gericht.intact(document.placements), "Jury bridge, tribunal and cells complete.",
+               "Lost court arch, grille, bench, stair or conch stone.", [])
         from . import eidburg
         yield ("eidburg", eidburg.intact(document.placements), "Oath bridge and regalia complete.",
                "Lost arch, seat, seal, guard stair or lift part.", [])

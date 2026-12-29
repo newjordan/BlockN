@@ -58,7 +58,7 @@ FORMS = {form.name: form for form in (
          "Andalusi hypostyle mosque: two tiers of arches over a forest of columns, a court, a square minaret",
          (26, 40, 38), ("cordoba", "maqsura", "almanzor"),
          frozenset({"column_shaft", "arcade_arch", "beam", "minaret_wall", "mihrab"}),
-         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka", "rukham", "rasad", "xativa", "maydan", "zayt", "kitab"),
+         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka", "rukham", "rasad", "xativa", "maydan", "zayt", "kitab", "attar", "mizan"),
          rules={"bays": [7, 19], "bays_step": 2, "bays_meaning": "odd number of naves across the prayer hall",
                 "levels": [4, 10], "levels_meaning": "bays each nave runs from the court to the qibla wall",
                 "width": [12, 64], "height": [26, 62], "depth": [20, 72],
@@ -158,6 +158,10 @@ class Mosque(Coursed):
         sky = self.request.parameters.get("rasad")
         arena = self.request.parameters.get("maydan")
         oil = self.request.parameters.get("zayt")
+        if self.request.parameters.get("mizan") and (self.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
+            raise ValueError("Mizan requires the east outlet")
+        if self.request.parameters.get("attar") and (oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
+            raise ValueError("Attar requires the east outlet")
         if oil and (arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
             raise ValueError("Zayt requires the east outlet")
         if arena and (sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
@@ -178,14 +182,20 @@ class Mosque(Coursed):
             raise ValueError("Azud requires the east outlet")
         if palace and self.request.parameters.get("dyeworks"):
             raise ValueError("Mirage and Indigo occupy the same aqueduct outlet")
-        lift = oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
+        lift = self.request.parameters.get("mizan") or self.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
         if self.request.parameters.get("watercourt") or lift:
             from .watercourt import build_court
             build_court(self)
             if lift:
                 from .albolafia import build_noria
                 build_noria(self)
-                if oil:
+                if self.request.parameters.get("mizan"):
+                    from .mizan import compose
+                    compose(self)
+                elif self.request.parameters.get("attar"):
+                    from .attar import compose
+                    compose(self)
+                elif oil:
                     from .zayt import compose
                     compose(self)
                 elif arena:
@@ -644,12 +654,20 @@ def rule_checks(document, form):
     palace = document.request.parameters.get("mirage")
     oil = document.request.parameters.get("zayt")
     arena = document.request.parameters.get("maydan")
-    lift = oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
+    lift = document.request.parameters.get("mizan") or document.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
     if lift:
         from .albolafia import RISE, intact, faults
         m = Mosque(document.request)
         m.plan()
         m.y_f += RISE
+        if document.request.parameters.get("mizan"):
+            from . import mizan
+            ok = mizan.intact(placements) and not any(mizan.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("mizan", ok, "Meridian connected.", "Lost water clock, instrument, arch or passage.", [])
+        if document.request.parameters.get("attar"):
+            from . import attar
+            ok = attar.intact(placements) and not any(attar.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("attar", ok, "Rose lock connected.", "Lost still, lock, shell, arch or passage.", [])
         if oil:
             from . import zayt
             ok = zayt.intact(placements) and not any(zayt.faults(m, [(_lo(p), _hi(p)) for p in placements]))

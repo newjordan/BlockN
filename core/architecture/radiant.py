@@ -48,6 +48,8 @@ def chapel(c, bay, x, z, angle, width):
     if c.claritas and bay == c.apse_sides//2:
         if c.chasse:
             from .chasse import extend
+        elif c.havre:
+            from .havre import extend
         elif c.mortuaire:
             from .mortuaire import extend
         elif c.feretory:

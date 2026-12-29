@@ -665,3 +665,229 @@ def test_carriere_damage():
             assert list(blocked(tri[tri[:,:,1].max(1)<y-.01],sample))
             wall = box(extents=(.2,.5,.2)).apply_translation([q,y+1,Z])
             assert list(blocked(np.concatenate([tri,wall.triangles]),sample))
+
+
+def test_airain_damage():
+    from core.architecture.airain import extend, faults, route, Z
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'airain':True}))
+    assert c.openwork
+    c.west(); extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, ribs, beds = {}, {}, {}
+    local = []
+    for b in blocks:
+        for key,group in [('casting',rings),('air_rib',ribs),('airain',beds)]:
+            if key in b.parameters:
+                group.setdefault(b.parameters[key],[]).append(b.mesh)
+        if b.mesh.bounds[1,0]>8 and b.mesh.bounds[0,1]<16:
+            local.append(b)
+    assert len(rings)==300 and len(ribs)==48
+    for ring in rings.values():
+        assert len(ring)==24 and bonded(ring+[ring[0]])
+        for i in range(24):
+            assert not bonded([ring[i-2],ring[i]])
+    for n in range(8):
+        for s in (-1,1):
+            floor = max(m.bounds[1,1] for m in beds['pit',n,s])
+            lip = rings[31.6+6*n,s*6,0,0]
+            assert all(np.isclose(m.bounds[0,1],floor) for m in lip)
+    def road(missing=None):
+        return np.concatenate([b.mesh.triangles for b in local if b.parameters.get('airain','')!=missing])
+    assert not list(faults(road()))
+    for key in ['tower',('road',1),('landing',3),('apron',6,-1),('apron',0,1),'exit']:
+        assert next(faults(road(key)),None),key
+    steps = [(x,Z,y) for x,t,y in route() if 28<x<76 and (x-28)%6>3.6]
+    assert len(steps)==48
+    for j,(x,z,y) in enumerate(steps):
+        tri = np.concatenate([m.triangles for m in beds['step',j//6,j%6]])
+        sample = [(x,z,y)]
+        assert not list(blocked(tri,sample))
+        assert list(blocked(tri[tri[:,:,1].max(1)<y-.01],sample))
+        wall = box(extents=(.2,.5,.2)).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate([tri,wall.triangles]),sample))
+
+
+def test_sacre_damage():
+    from core.architecture.sacre import extend, faults, route, Z
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'sacre':True}))
+    assert c.openwork
+    c.west(); extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, beds, local = {}, {}, []
+    for b in blocks:
+        p = b.parameters
+        if 'royal' in p:
+            n,t,i = p['royal']
+            rings.setdefault((n,t),{})[i] = b.mesh
+        if 'sacre' in p:
+            beds.setdefault(p['sacre'],[]).append(b.mesh)
+        if b.mesh.bounds[1,0]>8 and b.mesh.bounds[0,1]<21:
+            local.append(b)
+    assert len(rings)==16
+    for ring in rings.values():
+        chain = [ring[i] for i in range(31)]
+        assert bonded(chain) and not bonded(chain[:15]+chain[16:])
+    def road(missing=None):
+        return np.concatenate([b.mesh.triangles for b in local if b.parameters.get('sacre','')!=missing])
+    assert not list(faults(road()))
+    for key in ['tower',('road',0),'dais',('walk',1),('loft',-1,0,23),('turn',-1),('rest',2),'square']:
+        assert next(faults(road(key)),None),key
+    steps = [key for key in beds if key[0] in ('rise','choir')]
+    assert len(steps)==114
+    for key in steps:
+        tri = np.concatenate([m.triangles for m in beds[key]])
+        x,y,z = tri.mean((0,1))
+        y = tri[:,:,1].max()
+        sample = [(x,z,y)]
+        assert not list(blocked(tri,sample))
+        assert list(blocked(tri[tri[:,:,1].max(1)<y-.01],sample))
+        wall = box(extents=(.2,.5,.2)).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate([tri,wall.triangles]),sample))
+
+
+def test_pardon_procession_damage():
+    from core.architecture.pardon import extend, faults, route, N, Z
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', parameters={'pardon':True}))
+    assert c.openwork
+    c.west(); extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    local, grades, arches = [], {}, {}
+    for block in blocks:
+        p, mesh = block.parameters, block.mesh
+        key = p.get('pardon','')
+        if key and key[0]=='grade':
+            assert mesh.is_volume
+            grades[key[1:]] = mesh
+        if 'viaduct' in p:
+            j,t,i = p['viaduct']
+            arches.setdefault((j,t),{})[i] = mesh
+        if mesh.bounds[1,0]>8 and mesh.bounds[0,1]<16:
+            local.append((key,mesh.triangles))
+    assert len(arches)==8
+    for arch in arches.values():
+        chain = [arch[i] for i in range(47)]
+        assert bonded(chain) and not bonded(chain[:23]+chain[24:])
+
+    def road(missing=None):
+        return np.concatenate([tri for key,tri in local if key!=missing])
+    assert not list(faults(road()))
+    for key in ('tower',('road',0),('road',1),('choir',4),('choir',13),('choir',17)):
+        assert next(faults(road(key)),None),key
+    assert len(grades)==10*N
+    samples = iter(list(route())[86:])
+    for s in (-1,1):
+        for j in range(5):
+            assert bonded([grades[s,i,j] for i in range(N)])
+        for i in range(N):
+            row = [grades[s,i,j] for j in range(5)]
+            assert bonded(row)
+            tri = np.concatenate([m.triangles for m in row])
+            for j in (1,2,3):
+                x,t,y = next(samples)
+                sample = [(x,Z+t,y)]
+                assert not list(blocked(tri,sample))
+                assert list(blocked(np.concatenate([m.triangles for m in row if m is not row[j]]),sample))
+                wall = box(extents=(.2,.5,.2)).apply_translation([x,y+1,Z+t])
+                assert list(blocked(np.concatenate([tri,wall.triangles]),sample))
+
+
+def test_orgue_wind_bridge_damage():
+    from core.architecture.orgue import extend, faults, Z
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', parameters={'orgue':True}))
+    assert c.openwork
+    c.west(); extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, steps, pipes, leaves, pedals, local = {}, {}, {}, set(), set(), []
+    for b in blocks:
+        p, m = b.parameters, b.mesh
+        tag = p.get('orgue','')
+        if 'galilee_key' in p:
+            x,y,j,i = p['galilee_key']
+            rings.setdefault((x,y,j),{})[i] = m
+        if 'pipe' in p:
+            pipes.setdefault(p['pipe'],[]).append(m)
+        if 'leaf' in p:
+            leaves.add(p['leaf'])
+        if 'treadle' in p:
+            pedals.add(p['treadle'])
+        if tag and tag[0]=='step':
+            steps.setdefault(tag,[]).append(m)
+        if m.bounds[0,1]<16:
+            local.append((tag,m.triangles))
+    assert len(rings)==120 and len(pipes)==99
+    assert pedals=={(s,i) for s in (-1,1) for i in range(3)}
+    assert leaves=={(*key,j) for key in pedals for j in range(7)}
+    for ring in rings.values():
+        chain = [ring[i] for i in range(21)]
+        assert bonded(chain) and not bonded(chain[:10]+chain[11:])
+    for (j,k), drums in pipes.items():
+        bounds = sorted((m.bounds[0,1],m.bounds[1,1]) for m in drums)
+        assert np.isclose(bounds[0][0],14.3+.85*j)
+        assert all(np.isclose(a[1],b[0]) for a,b in zip(bounds,bounds[1:]))
+    def road(missing=None):
+        return np.concatenate([tri for key,tri in local if key!=missing])
+    assert not list(faults(road()))
+    for key in ('bridge','pave',('tower',1),('tower',-1),('gallery',1),('gallery',-1)):
+        assert next(faults(road(key)),None),key
+    assert len(steps)==130
+    for (_,s,i), meshes in steps.items():
+        tri = np.concatenate([m.triangles for m in meshes])
+        x,z,y = s*9,Z-15.175-.35*i,13.45-.2*i
+        sample = [(x,z,y)]
+        assert not list(blocked(tri,sample))
+        assert list(blocked(tri[tri[:,:,1].max(1)<y-.01],sample))
+        wall = box(extents=(.2,.5,.2)).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate([tri,wall.triangles]),sample))
+
+
+def test_havre_bridge_and_slip_damage():
+    from core.architecture.havre import faults, route
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'havre':True}))
+    c.foundation(); c.apse()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, parts, road = {}, {}, []
+    for b in blocks:
+        m,p = b.mesh,b.parameters
+        if 'galilee_key' in p:
+            key = p['galilee_key']
+            rings.setdefault(key[:-1],{})[key[-1]] = m
+        tag = p.get('havre','')
+        if tag:
+            parts.setdefault(tag,[]).append(m)
+        if m.bounds[0,1]<2.5 and m.bounds[1,2]>32:
+            road.append((tag,m.triangles))
+    assert len(rings)==96
+    for ring in rings.values():
+        chain = [ring[i] for i in range(21)]
+        assert bonded(chain) and not bonded(chain[:10]+chain[11:])
+    assert len([k for k in parts if k[0]=='rough'])==216
+    for s in (-1,1):
+        for x in (3.25,4.85):
+            chain = [m for i in range(32) for m in parts['rim',s,x,i]]
+            assert bonded(chain+chain[:1])
+            for i in range(len(chain)):
+                assert not bonded([chain[i-1],chain[(i+1)%len(chain)]])
+    tri = np.concatenate([t for _,t in road])
+    assert not list(faults(tri))
+    for key in ['link','bridge',*(('yard',i) for i in range(3))]:
+        assert next(faults(np.concatenate([t for k,t in road if k!=key])),None)
+    for x,z,y in route():
+        if not (z>94 or 58<z<94 and (z-58)%12<4):
+            continue
+        y += 11
+        sample = [(x,z,y)]
+        local = tri[(abs(tri[:,:,0]-x).min(1)<3)&(abs(tri[:,:,2]-z).min(1)<2)] + [0,11,0]
+        assert not list(blocked(local,sample))
+        assert list(blocked(local[local[:,:,1].max(1)<y-.06],sample))
+        wall = box(extents=(.3,.4,.3)).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate([local,wall.triangles]),sample))

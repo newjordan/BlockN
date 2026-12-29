@@ -629,7 +629,7 @@ class Composer:
         return host
 
     def arch_head(self, role, axis, along, cross, thickness, half, spring, ring, opening_id=None,
-                  voussoir_role=None, **params):
+                  voussoir_role=None, spandrel_bond=0., **params):
         """Round arch of voussoirs with coursed spandrels, filling arch_openings()' head."""
         outer = half + ring
         count = max(5, int(math.ceil(math.pi * half / 0.42)) | 1)
@@ -644,26 +644,27 @@ class Composer:
             self.mesh(arch_role, oriented_profile(polygon, thickness, axis, along, cross),
                       construction="ashlar voussoir arch", unit="voussoir", course=index, host_id=host,
                       keystone=index == count // 2, **extra, **params)
+        shoulder = outer + spandrel_bond
         bands = _divisions(outer, course_target(self.grade), MAX_COURSE)
         host = self.host(role)
         for band in range(bands):
             ya, yb = outer * band / bands, outer * (band + 1) / bands
             xa, xm, xb = (math.sqrt(max(0.0, outer * outer - y * y)) for y in (ya, (ya + yb) / 2, yb))
-            if outer - xb < MIN_STONE / 2:
+            if shoulder - xb < MIN_STONE / 2:
                 continue
             for side in (-1, 1):
-                polygon = [(side * outer, spring + ya), (side * xa, spring + ya),
+                polygon = [(side * shoulder, spring + ya), (side * xa, spring + ya),
                            (side * xm, spring + (ya + yb) / 2), (side * xb, spring + yb),
-                           (side * outer, spring + yb)]
+                           (side * shoulder, spring + yb)]
                 polygon = [p for i, p in enumerate(polygon)
                            if i == 0 or math.dist(p, polygon[i - 1]) > 1e-6]
                 # The last beds above broad arches can span the full radius.
                 # Cut these spandrels vertically as well as in level courses.
                 from .masonry import _clip_vertical_band
-                count_x = math.ceil((outer - xb) / MAX_STRETCHER)
-                step = (outer - xb) / count_x
+                count_x = math.ceil((shoulder - xb) / MAX_STRETCHER)
+                step = (shoulder - xb) / count_x
                 for j in range(count_x):
-                    lo = min(side * xb, side * outer) + j * step
+                    lo = min(side * xb, side * shoulder) + j * step
                     piece = polygon if count_x == 1 else _clip_vertical_band(polygon, lo, lo + step)
                     self.stone(role, oriented_profile(piece, thickness, axis, along, cross), host, band,
                                **{"register": "spandrel", **extra, **params})

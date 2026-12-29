@@ -503,3 +503,84 @@ def test_koza():
     for x,z,y in list(route())[::10]:
         p = np.array([x,y+1,Z+z])
         assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_memlaha():
+    import numpy as np
+    from core.architecture.memlaha import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'memlaha':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'memlaha' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and
+            p.parameters['opening_id'].startswith(('memlaha.', 'tuzla.'))]
+    assert len(keys)==116
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag in {p.parameters['memlaha'] for p in critical if 'memlaha' in p.parameters}:
+        p = next(q for q in critical if q.parameters.get('memlaha')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('entry','grade','floor','jetty','lip'):
+        assert next(faults(boxes[[p.parameters.get('memlaha')!=tag for p in ps]]))
+    for x,z,y in list(route())[::6]:
+        p = np.array([x,y+1,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_havuz():
+    import numpy as np
+    from core.architecture.havuz import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'havuz':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'havuz' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and
+            p.parameters['opening_id'].startswith('havuz.')]
+    assert len(keys)==92
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag in {p.parameters['havuz'] for p in critical if 'havuz' in p.parameters}:
+        p = next(q for q in critical if q.parameters.get('havuz')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('entry','step','floor','apron','bed'):
+        assert next(faults(boxes[[p.parameters.get('havuz')!=tag for p in ps]]))
+    for x,z,y,w in route():
+        p = np.array([x,y+5.58,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_kantar():
+    import numpy as np
+    from core.architecture.kantar import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'kantar':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'kantar' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and
+            p.parameters['opening_id'].startswith('kantar.')]
+    assert len(keys)==110
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag in {p.parameters['kantar'] for p in critical if 'kantar' in p.parameters}:
+        p = next(q for q in critical if q.parameters.get('kantar')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('entry','rise','floor','court','road','gate'):
+        assert next(faults(boxes[[p.parameters.get('kantar')!=tag for p in ps]]))
+    for x,z,y,w in route():
+        p = np.array([x,y+5.58,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))

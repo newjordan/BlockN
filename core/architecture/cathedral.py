@@ -643,7 +643,7 @@ def list_products():
         "defaults": dict(zip(("width", "height", "depth"), DEFAULTS), variant="high-gothic", detail="standard", bays=7),
         "variants": ["auto", "random", *VARIANTS], "detail_levels": ["concept", "standard", "presentation"],
         "opening_modes": ["auto"],
-        "parameters": ["choir_bays", "apse_sides", "spire_ratio", "cloister", "refectory", "lavatorium", "granarium", "hortus", "vinea", "charnel", "kitchen", "dormitory", "waterworks", "matins", "great_chapter", "infirmary", "dovecote", "watermill", "fullery", "lazarus", "raphael", "physic", "hospice", "pilgrim", "emmaus", "horologium", "codex", "campanile", "foundry", "bourdon", "peregrinus", "salvia", "bindery", "cantorbell", "mensa", "wool_exchange", "gallery", "high_walk", "song_school", "masons_lodge", "cantoria", "treasury", "sacristy", "ossuary", "organ", "angelus", "aurelia", "claritas", "feretory", "mortuaire", "chasse", "synod", "loge", "pontcharite", "cierges", "carriere", "parousia", "galilee", "judgment", "lady_chapel", "chapels", "crypt", "reliquary", "openwork", "royal_portal", "rainways", "westwork", "great_lantern", "crossing_frame"],
+        "parameters": ["choir_bays", "apse_sides", "spire_ratio", "cloister", "refectory", "lavatorium", "paradis", "librairie", "aumone", "maree", "granarium", "hortus", "vinea", "charnel", "kitchen", "dormitory", "waterworks", "matins", "great_chapter", "infirmary", "dovecote", "watermill", "fullery", "lazarus", "raphael", "physic", "hospice", "pilgrim", "emmaus", "horologium", "codex", "campanile", "foundry", "bourdon", "peregrinus", "salvia", "bindery", "cantorbell", "mensa", "wool_exchange", "gallery", "high_walk", "song_school", "masons_lodge", "cantoria", "treasury", "sacristy", "ossuary", "organ", "angelus", "aurelia", "claritas", "feretory", "havre", "mortuaire", "chasse", "synod", "loge", "pontcharite", "cierges", "carriere", "pardon", "orgue", "sacre", "airain", "parousia", "galilee", "judgment", "lady_chapel", "chapels", "crypt", "reliquary", "openwork", "royal_portal", "rainways", "westwork", "great_lantern", "crossing_frame"],
         "substances": sorted(set(CATHEDRAL_SUBSTANCES.values()) | {CATHEDRAL_DEFAULT_SUBSTANCE}),
         "rules": {"required_roles": sorted(REQUIRED_ROLES), "bays": [4, 10],
             "choir_bays": [2, 4], "apse_sides": [5, 7, 9], "spire_ratio": [0.22, 0.36],
@@ -693,8 +693,8 @@ class Cathedral:
         params = request.parameters
         if self.variant=="early-english" and "spire_ratio" in params:
             raise ValueError("early-english uses a dominant crossing spire; omit west spire_ratio")
-        if set(params) - {"choir_bays", "apse_sides", "spire_ratio", "cloister", "refectory", "lavatorium", "granarium", "hortus", "vinea", "charnel", "kitchen", "dormitory", "waterworks", "matins", "great_chapter", "infirmary", "dovecote", "watermill", "fullery", "lazarus", "raphael", "physic", "hospice", "pilgrim", "emmaus", "horologium", "codex", "campanile", "foundry", "bourdon", "peregrinus", "salvia", "bindery", "cantorbell", "mensa", "wool_exchange", "gallery", "high_walk", "song_school", "masons_lodge", "cantoria", "treasury", "sacristy", "ossuary", "organ", "angelus", "aurelia", "claritas", "feretory", "mortuaire", "chasse", "synod", "loge", "pontcharite", "cierges", "carriere", "parousia", "galilee", "judgment", "lady_chapel", "chapels", "crypt", "reliquary", "openwork", "royal_portal", "rainways", "westwork", "great_lantern", "crossing_frame"}:
-            raise ValueError("cathedral parameters: choir_bays, apse_sides, spire_ratio, cloister, refectory, lavatorium, granarium, hortus, vinea, charnel, kitchen, dormitory, waterworks, matins, great_chapter, infirmary, dovecote, watermill, fullery, lazarus, raphael, physic, hospice, pilgrim, emmaus, horologium, codex, campanile, foundry, bourdon, peregrinus, salvia, bindery, cantorbell, mensa, wool_exchange, gallery, high_walk, song_school, masons_lodge, cantoria, treasury, sacristy, ossuary, organ, angelus, aurelia, claritas, feretory, mortuaire, chasse, synod, loge, pontcharite, cierges, carriere, parousia, galilee, judgment, lady_chapel, chapels, crypt, reliquary, openwork, royal_portal, rainways, westwork, great_lantern, crossing_frame")
+        if set(params) - {"choir_bays", "apse_sides", "spire_ratio", "cloister", "refectory", "lavatorium", "paradis", "librairie", "aumone", "maree", "granarium", "hortus", "vinea", "charnel", "kitchen", "dormitory", "waterworks", "matins", "great_chapter", "infirmary", "dovecote", "watermill", "fullery", "lazarus", "raphael", "physic", "hospice", "pilgrim", "emmaus", "horologium", "codex", "campanile", "foundry", "bourdon", "peregrinus", "salvia", "bindery", "cantorbell", "mensa", "wool_exchange", "gallery", "high_walk", "song_school", "masons_lodge", "cantoria", "treasury", "sacristy", "ossuary", "organ", "angelus", "aurelia", "claritas", "feretory", "havre", "mortuaire", "chasse", "synod", "loge", "pontcharite", "cierges", "carriere", "pardon", "orgue", "sacre", "airain", "parousia", "galilee", "judgment", "lady_chapel", "chapels", "crypt", "reliquary", "openwork", "royal_portal", "rainways", "westwork", "great_lantern", "crossing_frame"}:
+            raise ValueError("cathedral parameters: choir_bays, apse_sides, spire_ratio, cloister, refectory, lavatorium, paradis, librairie, aumone, maree, granarium, hortus, vinea, charnel, kitchen, dormitory, waterworks, matins, great_chapter, infirmary, dovecote, watermill, fullery, lazarus, raphael, physic, hospice, pilgrim, emmaus, horologium, codex, campanile, foundry, bourdon, peregrinus, salvia, bindery, cantorbell, mensa, wool_exchange, gallery, high_walk, song_school, masons_lodge, cantoria, treasury, sacristy, ossuary, organ, angelus, aurelia, claritas, feretory, havre, mortuaire, chasse, synod, loge, pontcharite, cierges, carriere, pardon, orgue, sacre, airain, parousia, galilee, judgment, lady_chapel, chapels, crypt, reliquary, openwork, royal_portal, rainways, westwork, great_lantern, crossing_frame")
         self.choir_bays = self.integer(params.get("choir_bays", 3), "choir_bays", 2, 4)
         self.apse_sides = self.integer(params.get("apse_sides", 7), "apse_sides", 5, 9)
         if self.apse_sides % 2 != 1: raise ValueError("apse_sides must be 5, 7 or 9")
@@ -741,6 +741,26 @@ class Cathedral:
         self.lady_chapel = params.get('lady_chapel', False)
         if not isinstance(self.lady_chapel, bool):
             raise ValueError('lady_chapel must be boolean')
+        self.pardon = params.get('pardon', False)
+        if not isinstance(self.pardon, bool) or self.pardon and (set(params) != {'pardon'} or (self.w,self.h,self.d) != DEFAULTS):
+            raise ValueError('pardon requires the default clear west yard')
+        if self.pardon:
+            self.openwork = True
+        self.orgue = params.get('orgue', False)
+        if not isinstance(self.orgue, bool) or self.orgue and (set(params) != {'orgue'} or (self.w,self.h,self.d) != DEFAULTS):
+            raise ValueError('orgue requires the default clear west yard')
+        if self.orgue:
+            self.openwork = True
+        self.sacre = params.get('sacre', False)
+        if not isinstance(self.sacre, bool) or self.sacre and (set(params) != {'sacre'} or (self.w,self.h,self.d) != DEFAULTS):
+            raise ValueError('sacre requires the default clear west yard')
+        if self.sacre:
+            self.openwork = True
+        self.airain = params.get('airain', False)
+        if not isinstance(self.airain, bool) or self.airain and (set(params) != {'airain'} or (self.w,self.h,self.d) != DEFAULTS):
+            raise ValueError('airain requires the default clear west yard')
+        if self.airain:
+            self.openwork = True
         self.carriere = params.get('carriere', False)
         if not isinstance(self.carriere, bool) or self.carriere and (set(params) != {'carriere'} or (self.w,self.h,self.d) != DEFAULTS):
             raise ValueError('carriere requires the default clear west yard')
@@ -765,9 +785,12 @@ class Cathedral:
         self.mortuaire = params.get('mortuaire', False)
         if not isinstance(self.mortuaire, bool):
             raise ValueError('mortuaire must be boolean')
-        self.claritas = self.chasse or self.mortuaire or self.feretory or params.get('claritas', False)
+        self.havre = params.get('havre', False)
+        if not isinstance(self.havre, bool):
+            raise ValueError('havre must be boolean')
+        self.claritas = self.havre or self.chasse or self.mortuaire or self.feretory or params.get('claritas', False)
         if not isinstance(self.claritas, bool) or self.claritas and (
-                set(params) not in ({'claritas'}, {'feretory'}, {'mortuaire'}, {'chasse'}) or (self.w,self.h,self.d) != DEFAULTS or self.apse_sides != 7):
+                set(params) not in ({'havre'}, {'claritas'}, {'feretory'}, {'mortuaire'}, {'chasse'}) or (self.w,self.h,self.d) != DEFAULTS or self.apse_sides != 7):
             raise ValueError('claritas, chasse, mortuaire or feretory requires the default unextended chevet')
         self.chapels = params.get('chapels', self.lady_chapel or self.claritas)
         if self.lady_chapel and not self.chapels:
@@ -806,9 +829,25 @@ class Cathedral:
         self.vinea = params.get("vinea", False)
         self.hortus = params.get("hortus", False)
         self.granarium = params.get("granarium", False)
-        self.refectory = params.get("refectory", self.granarium or self.hortus or self.vinea or self.kitchen or self.lavatorium or self.charnel)
+        self.paradis = params.get("paradis", False)
+        self.librairie = params.get("librairie", False)
+        self.aumone = params.get("aumone", False)
+        self.maree = params.get("maree", False)
+        self.refectory = params.get("refectory", self.paradis or self.librairie or self.aumone or self.maree or self.granarium or self.hortus or self.vinea or self.kitchen or self.lavatorium or self.charnel)
         if not isinstance(self.lavatorium, bool) or self.lavatorium and (self.kitchen or not self.refectory):
             raise ValueError("lavatorium needs the free refectory end")
+        if not isinstance(self.paradis, bool) or self.paradis and (
+                self.librairie or self.aumone or self.maree or self.granarium or self.hortus or self.vinea or self.charnel or self.lavatorium or self.kitchen or not self.refectory):
+            raise ValueError("paradis requires the free refectory end")
+        if not isinstance(self.librairie, bool) or self.librairie and (
+                self.aumone or self.maree or self.granarium or self.hortus or self.vinea or self.charnel or self.lavatorium or self.kitchen or not self.refectory):
+            raise ValueError("librairie requires the free refectory end")
+        if not isinstance(self.aumone, bool) or self.aumone and (
+                self.maree or self.granarium or self.hortus or self.vinea or self.charnel or self.lavatorium or self.kitchen or not self.refectory):
+            raise ValueError("aumone requires the free refectory end")
+        if not isinstance(self.maree, bool) or self.maree and (
+                self.granarium or self.hortus or self.vinea or self.charnel or self.lavatorium or self.kitchen or not self.refectory):
+            raise ValueError("maree requires the free refectory end")
         if not isinstance(self.granarium, bool) or self.granarium and (
                 self.hortus or self.vinea or self.charnel or self.lavatorium or self.kitchen or not self.refectory):
             raise ValueError("granarium requires the free refectory end")
@@ -2150,7 +2189,9 @@ class Cathedral:
             belfry=level>=2
             lights=(3 if self.variant=="rayonnant" else 2) if belfry else 2 if level else 1
             for side in (-1,1):
-                if level==0 and side==-1:
+                if self.orgue and level==1 and side==-1:
+                    self.window('nave_arcade',x,lo,z-td*.5,tw*.79,hi-lo,self.t*.8,glazed=False)
+                elif level==0 and side==-1:
                     # The tower's entrance remains a doorway, set in solid wall.
                     self.portal_infill(x,z-td*.5,tw*.72,self.h*.145,tw*.5,self.h*.184,depth=self.t*.8)
                     self.ashlar("wall_spandrel",(x,(self.h*.184+hi)/2,z-td*.5),
@@ -2164,7 +2205,7 @@ class Cathedral:
                     self.tower_face("west_tower",x,z+side*td*.5,0,tw*.79,lo,head,hi,
                                     .64 if belfry else .52,.06 if belfry else .16,lights,tower_x=x)
                 # Lower stages are mostly wall; only the belfry opens wide.
-                if (self.carriere or self.loge or self.pontcharite or self.cierges) and x>0 and side==1 and level==1:
+                if (self.pardon or self.sacre or self.airain or self.carriere or self.loge or self.pontcharite or self.cierges) and x>0 and side==1 and level==1:
                     self.window('nave_arcade',x+tw*.5,lo,z,td*.79,hi-lo,self.t*.8,math.pi/2,glazed=False)
                     continue
                 self.tower_face("tower_lancet",x+side*tw*.5,z,math.pi/2,td*.79,lo,head,hi,
@@ -2641,6 +2682,18 @@ class Cathedral:
         if self.pontcharite:
             from .pontcharite import extend
             extend(self)
+        if self.pardon:
+            from .pardon import extend
+            extend(self)
+        if self.orgue:
+            from .orgue import extend
+            extend(self)
+        if self.sacre:
+            from .sacre import extend
+            extend(self)
+        if self.airain:
+            from .airain import extend
+            extend(self)
         if self.carriere:
             from .carriere import extend
             extend(self)
@@ -2697,8 +2750,8 @@ class Cathedral:
             for stone in (self.placements[:first] if self.foundry else self.placements):
                 x,y,z = stone.position
                 stone.position = (x,y+DATUM,z)
-        if self.granarium or self.hortus or self.vinea or self.synod or (self.charnel or self.lavatorium) or self.claritas or self.lady_chapel or self.watermill or self.aurelia or self.horologium:
-            depth = 22 if self.chasse else 12 if self.granarium or self.hortus or self.vinea else 10 if (self.synod or self.mortuaire) else 8 if (self.charnel or self.lavatorium) else 5.4 if self.claritas else 7.4 if self.horologium else 5.5 if self.watermill else 5.4 if self.lady_chapel else 4.4
+        if self.paradis or self.librairie or self.aumone or self.maree or self.granarium or self.hortus or self.vinea or self.synod or (self.charnel or self.lavatorium) or self.claritas or self.lady_chapel or self.watermill or self.aurelia or self.horologium:
+            depth = 11.45 if self.havre else 22 if self.chasse else 12 if self.paradis or self.librairie or self.aumone or self.maree or self.granarium or self.hortus or self.vinea else 10 if (self.synod or self.mortuaire) else 8 if (self.charnel or self.lavatorium) else 5.4 if self.claritas else 7.4 if self.horologium else 5.5 if self.watermill else 5.4 if self.lady_chapel else 4.4
             lift = max(0, depth-self.b-(DATUM if self.crypt else 0))
             for stone in self.placements:
                 x,y,z = stone.position

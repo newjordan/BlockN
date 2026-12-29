@@ -56,7 +56,7 @@ FORMS = {form.name: form for form in (
          (30, 46, 40), ("quarter", "revak", "imperial"),
          frozenset({"great_arch", "dome", "minaret_wall", "mihrab"}),
          {"bays": 12, "levels": 2},
-         parameters=("koza", "buzluk", "tuzla", "boyahane", "fener", "karhane", "ipek", "rasat", "sirat", "tersane", "cark", "kagit", "kemer", "karavan", "pearl", "imaret", "kiln", "hammam", "muezzin"), rules={"bays": [8, 24], "bays_step": 2, "bays_meaning": "even count of arched lights in the great drum",
+         parameters=("kantar", "havuz", "memlaha", "koza", "buzluk", "tuzla", "boyahane", "fener", "karhane", "ipek", "rasat", "sirat", "tersane", "cark", "kagit", "kemer", "karavan", "pearl", "imaret", "kiln", "hammam", "muezzin"), rules={"bays": [8, 24], "bays_step": 2, "bays_meaning": "even count of arched lights in the great drum",
                 "levels": [1, 3], "levels_meaning": "serefe, the ringed balconies, on each minaret",
                 "width": [16, 52], "height": [30, 72], "depth": [20, 72],
                 "period": "Classical Ottoman, 16th to 17th centuries",
@@ -146,6 +146,24 @@ class Mosque(Coursed):
             if self.request.parameters.get('cark'):
                 from .cark import cascade
                 cascade(self)
+        if self.request.parameters.get('kantar'):
+            if not (self.sails and self.d == 72 and self.w == 42) or any(
+                    self.request.parameters.get(k) for k in ('havuz','memlaha','koza','buzluk','tuzla','boyahane','fener','karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln','kagit','cark','tersane')):
+                raise ValueError('kantar needs the vacant imperial east bank')
+            from .kantar import works
+            works(self)
+        if self.request.parameters.get('havuz'):
+            if not (self.sails and self.d == 72 and self.w == 42) or any(
+                    self.request.parameters.get(k) for k in ('memlaha','koza','buzluk','tuzla','boyahane','fener','karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln','kagit','cark','tersane')):
+                raise ValueError('havuz needs the vacant imperial east bank')
+            from .havuz import works
+            works(self)
+        if self.request.parameters.get('memlaha'):
+            if not (self.sails and self.d == 72 and self.w == 42) or any(
+                    self.request.parameters.get(k) for k in ('koza','buzluk','tuzla','boyahane','fener','karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln','kagit','cark','tersane')):
+                raise ValueError('memlaha needs the vacant imperial east bank')
+            from .memlaha import works
+            works(self)
         if self.request.parameters.get('koza'):
             if not (self.sails and self.d == 72 and self.w == 42) or any(
                     self.request.parameters.get(k) for k in ('buzluk','tuzla','boyahane','fener','karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln','kagit','cark','tersane')):
@@ -373,7 +391,7 @@ class Mosque(Coursed):
             else:
                 if axis == 'z' and cross > 0 and (any(self.request.parameters.get(k) for k in ('kagit','cark','tersane'))):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'paper.gate', role='door_arch')
-                if axis == 'z' and cross > 0 and (self.request.parameters.get('koza') or self.request.parameters.get('buzluk') or self.request.parameters.get('tuzla') or self.request.parameters.get('boyahane') or self.request.parameters.get('fener') or self.request.parameters.get('karhane') or self.request.parameters.get('ipek') or self.request.parameters.get('sirat') or self.request.parameters.get('rasat')):
+                if axis == 'z' and cross > 0 and (self.request.parameters.get('kantar') or self.request.parameters.get('havuz') or self.request.parameters.get('memlaha') or self.request.parameters.get('koza') or self.request.parameters.get('buzluk') or self.request.parameters.get('tuzla') or self.request.parameters.get('boyahane') or self.request.parameters.get('fener') or self.request.parameters.get('karhane') or self.request.parameters.get('ipek') or self.request.parameters.get('sirat') or self.request.parameters.get('rasat')):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'sirat.gate', role='door_arch')
                 if axis == 'z' and cross > 0 and self.request.parameters.get('kemer'):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'kemer.gate', role='door_arch')
@@ -661,6 +679,15 @@ def rule_checks(document, form):
     if any(document.request.parameters.get(k) for k in ('kagit','cark','tersane')):
         from .kagit import intact as paper_intact
         yield ('kagit', paper_intact(placements), 'Paper mill and drying courts', 'Broken paper works', [])
+    if document.request.parameters.get('kantar'):
+        from .kantar import intact as han_intact
+        yield ('kantar', han_intact(placements), 'Caravan hoist', 'Broken khan', [])
+    if document.request.parameters.get('havuz'):
+        from .havuz import intact as dock_intact
+        yield ('havuz', dock_intact(placements), 'Admiralty docks', 'Broken dockyard', [])
+    if document.request.parameters.get('memlaha'):
+        from .memlaha import intact as gardens_intact
+        yield ('memlaha', gardens_intact(placements), 'Salt gardens', 'Broken salt galleries', [])
     if document.request.parameters.get('koza'):
         from .koza import intact as han_intact
         yield ('koza', han_intact(placements), 'Silk han', 'Broken caravan route', [])
@@ -776,6 +803,8 @@ def rule_checks(document, form):
     base_y = 14 if (document.request.parameters.get("kemer") or document.request.parameters.get("sirat")) else 0
     if document.request.parameters.get("tersane"):
         base_y = 4.6
+    if document.request.parameters.get("havuz") or document.request.parameters.get("kantar"):
+        base_y = 4.58
     if document.request.parameters.get("karhane"):
         base_y = 12.5
     for host, stones in spots.items():
@@ -865,6 +894,8 @@ def avlu_clear(m, boxes):
         bounds = bounds - (0,14,0)
     if m.request.parameters.get("tersane"):
         bounds = bounds - (0,4.6,0)
+    if m.request.parameters.get("havuz") or m.request.parameters.get("kantar"):
+        bounds = bounds - (0,4.58,0)
     if m.request.parameters.get("karhane"):
         bounds = bounds - (0,12.5,0)
     def free(x0, x1, z0, z1):

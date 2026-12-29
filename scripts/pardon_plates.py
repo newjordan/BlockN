@@ -1,0 +1,75 @@
+"""OPENBLAS_NUM_THREADS=1 python -m scripts.pardon_plates [--reload]"""
+from pathlib import Path
+import sys
+import numpy as np
+from core.architecture import projection
+
+from core.architecture import BuildRequest, build
+from core.architecture.pardon import faults, route
+from scripts.castle_plates import export_mesh_artifact, geometry, view, Image, ImageDraw
+
+OUT = Path('build/apprenticeship/stone-monuments-showcase')
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / 'pardon.glb'
+    request = BuildRequest(product='gothic-cathedral', detail='concept', parameters={'pardon':True})
+    z = -23.648
+    expected = None
+    if '--reload' not in sys.argv:
+        result = build(request)
+        assert result.quality.status == 'pass', [(c.code,str(c)[:450]) for c in result.quality.checks if c.status != 'pass']
+        expected = len(result.document.placements)
+        export_mesh_artifact(result.scene, path)
+        del result
+    tri, rgb, boxes = geometry(path, inks={'pier_capital':(225,150,62), 'vault_boss':(148,71,29),
+        'vault_rib':(244,218,169), 'ridge':(94,66,45), 'glazing':(66,114,144),
+        'floor':(194,171,138), 'vault_web':(158,124,94)})
+    assert len(boxes) >= 10000 and expected in (None, len(boxes))
+    errors = list(faults(tri))
+    assert not errors, errors[:4]
+    print(path, len(boxes), 'members', len(tri), 'faces; ', len(list(route())), 'circulation samples clear')
+    sheet = Image.new('RGB', (1800, 2520), '#282b31')
+    def clipped(limits):
+        # Slice the actual faces at every boundary, including the back of the detail.
+        mask = np.ones(len(tri),bool)
+        for axis,sign,value in limits:
+            mask &= (tri[:,:,axis]*sign).max(1)>=sign*value
+        part, colors = tri[mask], rgb[mask]
+        for axis,sign,value in limits:
+            order = [0,1,2]
+            order[axis],order[2] = order[2],order[axis]
+            rotated = part[:,:,order]
+            rotated[:,:,2] *= sign
+            rotated, ids = projection._clip_near(rotated,value*sign)
+            rotated[:,:,2] *= sign
+            part, colors = rotated[:,:,order], colors[ids]
+        return part,colors
+
+    for i, (name, eye, center, span, cut) in enumerate([
+        ('exterior', [.65,.5,-1], [23,20,-10], 144, None),
+        ('descent', [.53,.71,-1], [51,19,z], 87, None),
+        ('interior', [1,.17,-.32], [51,11,z], 31, None),
+        ('section', [0,0,-1], [43,22,z], 77, (2,z)),
+        ('chapels', [.2,1,-.35], [51,6,z], 67, None),
+        ('lantern', [.44,.3,-1], [51,32,z], 48, None),
+        ('shrine', [1,.22,-.1], [36,8,z], 21, None),
+        ('bridge', [.25,.2,-1], [21,8,z], 37, None),
+    ]):
+        limits = [[], [(0,1,27)], [(0,1,41),(0,-1,54)], [(0,1,8)],
+                  [(0,1,31),(1,-1,9)], [(0,1,32),(1,1,17)],
+                  [(0,1,32),(0,-1,38),(2,1,z-4),(2,-1,z+4)],
+                  [(0,1,11),(0,-1,31)]][i]
+        part,colors = clipped(limits) if limits else (tri,rgb)
+        im = view(part, colors, eye, center, span, (1800, 1200), cut)
+        im.save(OUT / f'pardon-{name}.png')
+        x, y = i % 2 * 900, i // 2 * 630
+        sheet.paste(im.resize((900, 600), Image.Resampling.LANCZOS), (x, y))
+        ImageDraw.Draw(sheet).text((x+16, y+603), f'GOTHIC CATHEDRAL   /   GRAND PARDON    /    {name.upper()}', font_size=17)
+    sheet.resize((810,1134)).save(OUT / "pardon-preview.png")
+    sheet.save(OUT / 'pardon.png')
+
+
+if __name__ == '__main__':
+    main()

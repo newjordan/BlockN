@@ -58,7 +58,7 @@ def crown():
     yield from chrysanthemum(0,19.94,-10.7)
 
 
-def gate():
+def gate(*, open_lower=False):
     for x in AXES:
         for z in (-5,5):
             yield 'pad', block(x-.82,x+.82,0,.46,z-.82,z+.82)
@@ -79,7 +79,7 @@ def gate():
     for z in (-5,5):
         for x in (-5,0,5):
             for bottom,top in ((0,5.62),(9.62,14.62)):
-                if not x and not bottom:
+                if not bottom and (open_lower or not x):
                     continue
                 yield 'lacquer', block(x-2.1,x+2.1,bottom,bottom+1,z-.16,z+.16)
                 for u in np.linspace(x-2,x+2,21):

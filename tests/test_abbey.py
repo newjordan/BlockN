@@ -1082,3 +1082,172 @@ def test_granarium_bins_hoist_balance_and_damage():
             a,d = ring[i-1],ring[(i+1)%len(ring)]
             assert (np.linalg.norm(a[:,None]-b,axis=2)<1e-5).sum()==4
             assert np.linalg.norm(a[:,None]-d,axis=2).min()>1e-3
+
+
+def test_maree_damage():
+    from core.architecture.maree import maree, site, faults, routes
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'maree':True}))
+    assert c.refectory and c.cloister
+    maree(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('maree') for b in blocks]
+    assert len(tags)>10000 and tags.count('float')==64 and tags.count('spoke')==64
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(c,tri))
+    assert not errors, errors[:6]
+    x,z = site(c)
+    owners = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri[:,:,2].min(1),tri[:,:,2].max(1)
+    stairs = [p for p in routes() if p[0]==0 and 30<-p[1]<48]
+    assert len(stairs)==45
+    for u,v,y in stairs:
+        mask = (lo<=z+v)&(hi>=z+v)
+        strip = tri[mask]
+        removed = [i for i in np.unique(owners[mask]) if tags[i]=='step']
+        assert removed and list(faults(c,strip[~np.isin(owners[mask],removed)],[(u,v,y)]))
+        obstacle = [x+u,c.b+y+1,z+v]+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+        assert list(faults(c,np.vstack((strip,[obstacle])),[(u,v,y)]))
+    for tag,t,y,us in [('bridge',13,0,[0]),('crossing',27,0,[-12,12]),
+                       ('deck',58,-9,[-12,12]),('quay',58,-9,[0])]:
+        damaged = tri[np.array([v!=tag for v in tags])[owners]]
+        assert len(list(faults(c,damaged,[(u,-t,y) for u in us])))==len(us)
+    rings,ribs = {},{}
+    for b,tag in zip(blocks,tags):
+        if isinstance(tag,tuple):
+            if tag[0].endswith('rib'):
+                ribs.setdefault(tag,[]).append(b.mesh.vertices)
+            else:
+                assert b.mesh.is_volume
+                rings.setdefault(tag,[]).append(b.mesh.vertices)
+    assert len(rings)==56 and len(ribs)==58
+    for chain in ribs.values():
+        assert all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(chain,chain[1:]))
+    for tag,ring in rings.items():
+        assert len(ring)==(16 if tag[0]=='mill' else 32)
+        for i,b in enumerate(ring):
+            a,d = ring[i-1],ring[(i+1)%len(ring)]
+            assert (np.linalg.norm(a[:,None]-b,axis=2)<1e-5).sum()==4
+            assert np.linalg.norm(a[:,None]-d,axis=2).min()>1e-3
+
+
+def test_aumone_damage():
+    from core.architecture.aumone import aumone, site, faults, routes
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'aumone':True}))
+    assert c.refectory and c.cloister
+    aumone(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('aumone') for b in blocks]
+    assert len(tags)>10000 and tags.count('quilt')==40 and tags.count('loaf')==112
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(c,tri))
+    assert not errors, errors[:6]
+    x,z = site(c)
+    owners = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri[:,:,2].min(1),tri[:,:,2].max(1)
+    stairs = [p for p in routes() if p[0]==0 and any(t<-p[1]<t+6 for t in (30,48,66))]
+    assert len(stairs)==45
+    for u,v,y in stairs:
+        mask = (lo<=z+v)&(hi>=z+v)
+        strip = tri[mask]
+        removed = [i for i in np.unique(owners[mask]) if tags[i]=='step']
+        assert removed and list(faults(c,strip[~np.isin(owners[mask],removed)],[(u,v,y)]))
+        obstacle = [x+u,c.b+y+1,z+v]+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+        assert list(faults(c,np.vstack((strip,[obstacle])),[(u,v,y)]))
+    for tag,t,y,us in [('bridge',13,0,[0]),('ward',51,-3,[-12,12]),
+                       ('apron',39,-3,[0]),('hall',87,-9,[0])]:
+        damaged = tri[np.array([v!=tag for v in tags])[owners]]
+        assert len(list(faults(c,damaged,[(u,-t,y) for u in us])))==len(us)
+    chains = {}
+    for b,tag in zip(blocks,tags):
+        if isinstance(tag,tuple):
+            chains.setdefault(tag,[]).append(b.mesh.vertices)
+    assert len(chains)==90
+    for tag,chain in chains.items():
+        assert np.linalg.norm(chain[0][-2]-chain[-1][-1]) > (16 if tag[0]=='great_rib' else 8)
+        for a,b in zip(chain,chain[1:]):
+            assert np.linalg.norm(a[-1]-b[-2])<1e-5
+        for a,b in zip(chain,chain[2:]):
+            assert np.linalg.norm(a[-1]-b[-2])>1e-4
+
+
+def test_librairie_damage():
+    from core.architecture.librairie import librairie, site, faults, routes
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'librairie':True}))
+    assert c.refectory and c.cloister
+    librairie(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('librairie') for b in blocks]
+    assert len(tags)>10000 and tags.count('folio')==40 and tags.count('chain')==360
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(c,tri))
+    assert not errors, errors[:6]
+    x,z = site(c)
+    owners = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri[:,:,2].min(1),tri[:,:,2].max(1)
+    stairs = [p for p in routes() if p[0]==0 and any(t<-p[1]<t+6 for t in (18,36,54))]
+    assert len(stairs)==45
+    for u,v,y in stairs:
+        mask = (lo<=z+v)&(hi>=z+v)
+        strip = tri[mask]
+        removed = [i for i in np.unique(owners[mask]) if tags[i]=='step']
+        assert removed and list(faults(c,strip[~np.isin(owners[mask],removed)],[(u,v,y)]))
+        obstacle = [x+u,c.b+y+1,z+v]+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+        assert list(faults(c,np.vstack((strip,[obstacle])),[(u,v,y)]))
+    for tag,t,y in [('bridge',13,0),('terrace',28,3),('terrace',46,6),('terrace',64,9),('podium',84,9)]:
+        damaged = tri[np.array([v!=tag for v in tags])[owners]]
+        assert list(faults(c,damaged,[(0,-t,y)]))
+    cells = {tag:b.mesh.vertices for tag,b in zip(tags,blocks) if isinstance(tag,tuple) and tag[0]=='cell'}
+    assert len(cells)==2048
+    for (_,k,j,i),vertices in cells.items():
+        for dk,dj,di in [(0,1,0),(int(i==7),0,1)]:
+            if j+dj==32:
+                continue
+            other = cells['cell',(k+dk)%8,j+dj,(i+di)%8]
+            assert (np.linalg.norm(vertices[:,None]-other,axis=2)<1e-5).sum()==4
+    for k in range(8):
+        chain = [b.mesh.vertices for b,tag in zip(blocks,tags) if tag==('radial',k)]
+        assert len(chain)>=32
+        for a,b in zip(chain,chain[1:]):
+            assert np.linalg.norm(a[-1]-b[-2])<1e-5
+        for a,b in zip(chain,chain[2:]):
+            assert np.linalg.norm(a[-1]-b[-2])>1e-4
+
+
+def test_paradis_damage():
+    from core.architecture.paradis import paradis, site, faults, routes
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'paradis':True}))
+    assert c.refectory and c.cloister
+    paradis(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('paradis') for b in blocks]
+    assert len(tags)>10000 and tags.count('cup')==60 and tags.count('boss')>=35
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(c,tri))
+    assert not errors, errors[:6]
+    x,z = site(c)
+    owners = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri[:,:,2].min(1),tri[:,:,2].max(1)
+    stairs = [p for p in routes() if p[0]==0 and any(t<-p[1]<t+6 for t in (30,54,78))]
+    assert len(stairs)==45
+    for u,v,y in stairs:
+        mask = (lo<=z+v)&(hi>=z+v)
+        strip = tri[mask]
+        removed = [i for i in np.unique(owners[mask]) if tags[i]=='step']
+        assert removed and list(faults(c,strip[~np.isin(owners[mask],removed)],[(u,v,y)]))
+        obstacle = [x+u,c.b+y+1,z+v]+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+        assert list(faults(c,np.vstack((strip,[obstacle])),[(u,v,y)]))
+    from core.architecture.paradis import dry_joints
+    water = {tag:b.mesh.bounds for tag,b in zip(tags,blocks) if
+             isinstance(tag,tuple) and tag[0] in ('spring','spill','reach','fall','tail')}
+    assert len(water)==72 and not list(dry_joints(water))
+    for tag in water:
+        assert list(dry_joints({k:v for k,v in water.items() if k!=tag}))
+        assert list(dry_joints({**water,tag:water[tag]+[0,.1,0]}))
+    for tag,u,t,y in [('deck',0,13,0)]+[('crossing',s*4.6,t+a,y) for t,y in
+            ((36,3),(60,6),(84,9)) for s in (-1,1) for a in (3,15)]:
+        damaged = tri[np.array([v!=tag for v in tags])[owners]]
+        assert list(faults(c,damaged,[(u,-t,y)]))

@@ -48,7 +48,7 @@ def regalia(c,X,Y,N,roof):
         floor(C,Z,24,24,y-.4,y,[(386,398,Z-6,Z+6)] if k else [])
         for s in SIDES:
             door=[(0,1.64,y,y+3,.54,'keep')] if s<0 and not k else []
-            wall(C+s*11.5,Z,1,24,y,t,door+[(4*j,.68,y+1.6,t-2,.4,f'end:{s}:{k}:{j}') for j in (-2,-1,1,2)],'z')
+            wall(C+s*11.5,Z,1,24,y,t,door+[(0,1.54,y,y+3,.54,f"end:{s}:{k}:{j}") if s==1 and not k and j==1 else (4*j,.68,y+1.6,t-2,.4,f'end:{s}:{k}:{j}') for j in (-2,-1,1,2)],'z')
             for row,r in enumerate((7,11.5)):
                 wall(C,Z+s*r,22,1,y,t,[(4*j,1.38 if not row else .6,y+1.5*row,t-2,.46,f'cell:{s}:{k}:{row}:{j}') for j in range(-2,3)])
             for j in range(-2,3):

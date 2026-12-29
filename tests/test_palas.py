@@ -325,3 +325,52 @@ def test_palmenhof_damage():
         assert not clear(boxes+[foot])
         assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
                           or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_festspiel_damage():
+    from core.architecture.festspiel import intact, clear, route, signature, COUNTS
+    parts = build_document(BuildRequest(product=BAVARIA,seed=41)).placements
+    groups = {}
+    for p in parts:
+        key = signature(p)
+        if key:
+            groups.setdefault(key,[]).append(p)
+    assert intact(parts), {tag:sum(k==tag for k,v in groups) for tag in COUNTS}
+    assert sum(-34<p.position[0]<-5 and p.position[2]<-30 for p in parts)>10000
+    boxes = [Bounds.of(p) for p in parts if -35<p.position[0]<-4 and p.position[1]>31 and p.position[2]<0]
+    paths = list(route())
+    for foot in paths:
+        assert not any(b.intersects(foot) for b in boxes), (foot,[b for b in boxes if b.intersects(foot)][:2])
+    assert len(paths)==46 and clear(boxes)
+    sample = {k:g[0] for k,g in groups.items()}
+    for key in groups:
+        if key[0] in ('fest_shell','fest_seat') and key[1][-1]!=1:
+            continue
+        assert not intact(p for k,p in sample.items() if k!=key)
+    for foot in paths:
+        assert not clear(boxes+[foot])
+    for foot in paths[:6]:
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_beize_damage():
+    from collections import Counter
+    from core.architecture.beize import intact, clear, route, signature, COUNTS
+    parts = build_document(BuildRequest(product=BAVARIA,seed=41)).placements
+    sample = {signature(p):p for p in parts}
+    sample.pop(None)
+    assert Counter(k for k,v in sample)==COUNTS
+    assert intact(parts)
+    assert sum(p.position[2]<-88 and -56<p.position[0]<-20 for p in parts)>10000
+    boxes = [Bounds.of(p) for p in parts if -57<p.position[0]<-19 and p.position[1]>20 and p.position[2]<0]
+    paths = list(route())
+    for f in paths:
+        assert not any(b.intersects(f) for b in boxes), (f,[b for b in boxes if b.intersects(f)][:2])
+    assert len(paths)==75 and clear(boxes)
+    for key in sample:
+        assert not intact(p for k,p in sample.items() if k!=key)
+    for f in paths[::5]:
+        assert not clear(boxes+[f])
+        assert not clear([b for b in boxes if abs(b.high[1]-f.low[1])>1e-5
+                          or b.overlap(f,2)<.01 or b.overlap(f,0)<.01])

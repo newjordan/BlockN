@@ -852,6 +852,10 @@ def compose(c):
         palace(c, X, Y, N, pitched_roof)
         from .brunnen import well
         well(c, X, Y, N)
+        from .schiene import arsenal as incline
+        incline(c, X, Y, N, pitched_roof)
+        from .reitfels import school
+        school(c, X, Y, N)
         from .brueckenkapelle import chapel
         chapel(c, X, Y, N, pitched_roof)
         from .royal_library import library
