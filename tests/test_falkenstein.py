@@ -164,3 +164,44 @@ def test_falkenhof():
         bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
                    b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
         assert lane in falkenhof.faults(b for b in boxes if b is not bed)
+
+
+def test_rossburg():
+    from core.architecture import rossburg
+    from core.architecture.members import oversized
+    parts = build_document(BuildRequest(product=SWABIA,seed=41,detail='concept')).placements
+    east = [p for p in parts if p.position[0]>538]
+    assert len(east)>40000 and not oversized(east, {'crag'})
+    fabric = [p for p in east if 'ross' in p.parameters or
+              p.parameters.get('keystone') and str(p.parameters['opening_id']).startswith('ross.')]
+    assert len(fabric)==876 and rossburg.intact(fabric)
+    for lost in fabric:
+        assert not rossburg.intact(p for p in fabric if p is not lost)
+    boxes = list(map(Bounds.of,east))
+    assert not list(rossburg.faults(boxes))
+    for lane in list(rossburg.routes())[::5]:
+        assert lane in rossburg.faults(boxes+[lane])
+        bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
+                   b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
+        assert lane in rossburg.faults(b for b in boxes if b is not bed)
+
+
+def test_brunnen():
+    from core.architecture import brunnen as b
+    from core.architecture.members import oversized
+    parts = build_document(BuildRequest(product=SWABIA,seed=41,detail='concept')).placements
+    east = [p for p in parts if p.position[0]>594]
+    assert len(east)>10000 and not oversized(east, {'crag'})
+    fabric = [p for p in east if b.mark(p)]
+    assert b.intact(fabric),len(fabric)
+    for lost in fabric:
+        assert not b.intact(p for p in fabric if p is not lost)
+    boxes=list(map(Bounds.of,east))
+    errors=list(b.faults(boxes))
+    assert not errors, [(e,[q for q in boxes if q.intersects(e)][:2]) for e in errors[:4]]
+    for lane in list(b.routes())[::10]:
+        assert lane in b.faults(boxes+[lane])
+    for lane in list(b.routes())[:34:6]:
+        bed=next(q for q in boxes if abs(q.high[1]-lane.low[1])<1e-5 and
+                 q.overlap(lane,0)>.05 and q.overlap(lane,2)>.05)
+        assert lane in b.faults(q for q in boxes if q is not bed)

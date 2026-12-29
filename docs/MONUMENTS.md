@@ -2,10 +2,10 @@
 
 Continuous multi-track architectural expansion of BlockN combining monumental stone masonry (castles, citadels, Gothic & Renaissance cathedrals, Byzantine/Ottoman/Andalusi vaulted complexes, and world stone landmarks) with monumental timber & Japanese/world carpentry (multi-storey keeps, `garan` temple precincts, `kigumi` joinery assemblies, and global wood cathedrals, palaces, bridges, and theatres).
 
-- **Total architecture modules in `core/architecture/`:** `1505`
-- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `699`
+- **Total architecture modules in `core/architecture/`:** `1618`
+- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `796`
 - **Indexed Neon monumental collections (`200` watertight monuments across 5 standalone registries):** `neon_cathedral_monuments` (37), `neon_citadel_monuments` (37), `neon_jp_monuments` (44), `neon_stone_monuments` (40), `neon_timber_monuments` (42)
-- **Synced source revisions:** stone `d86ab2a` · timber `dcd0b3e`
+- **Synced source revisions:** stone `d1178fd` · timber `f81ce3e`
 - **Namespace resolution:** Timber modules colliding with stone slugs are published cleanly under prefixed names (`funduq` -> `timber_funduq`, `tersane` -> `timber_tersane`).
 
 

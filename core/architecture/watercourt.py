@@ -36,7 +36,7 @@ def build_court(m):
         for t in (-1,1):
             floor(s*5.2,t*6,9.6,8)
             floor(s*6,t*1.2,8,1.6)
-        if s == 1 and any(m.request.parameters.get(k) for k in ('noria','dyeworks','mirage','azud','harir','aljibe','waraq','sikka', 'rukham','rasad','xativa','maydan')):
+        if s == 1 and any(m.request.parameters.get(k) for k in ('noria','dyeworks','mirage','azud','harir','aljibe','waraq','sikka', 'rukham','rasad','xativa','maydan','zayt','kitab')):
             for side in (-1, 1):
                 lay('screen',15.6,0,side*7.8,.8,4,12.4)
             m.ring('door_arch','z',z,15.6,1.35,f+2.4,.25,'river.gate',.25,.8,'river')

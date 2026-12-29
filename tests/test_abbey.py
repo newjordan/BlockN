@@ -982,3 +982,103 @@ def test_vinea_tithe_descent_and_vintage_damage():
             a,d = ring[i-1],ring[(i+1)%24]
             assert (np.linalg.norm(a[:,None]-b,axis=2)<1e-5).sum()==4
             assert np.linalg.norm(a[:,None]-d,axis=2).min()>.1
+
+
+def test_hortus_dispensary_garth_and_lantern_damage():
+    from core.architecture.hortus import hortus, site, routes, faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'hortus':True}))
+    assert c.refectory and c.cloister
+    hortus(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('hortus') for b in blocks]
+    assert len(tags)>10000 and tags.count('jar')==256 and tags.count('linen')==24
+    assert tags.count('bloom')==640
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(c,tri))
+    assert not errors, errors[:5]
+    x,z = site(c)
+    owners = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri[:,:,2].min(1),tri[:,:,2].max(1)
+    stairs = [p for p in routes() if 24<-p[1]<30 or 54<-p[1]<60]
+    assert len(stairs)==30
+    for u,v,y in stairs:
+        mask = (lo<=z+v)&(hi>=z+v)
+        strip = tri[mask]
+        removed = [i for i in np.unique(owners[mask]) if tags[i]=='step']
+        assert removed and list(faults(c,strip[~np.isin(owners[mask],removed)],[(u,v,y)]))
+        obstacle = [x+u,c.b+y+1,z+v]+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+        assert list(faults(c,np.vstack((strip,[obstacle])),[(u,v,y)]))
+    for tag,samples in [('bridge',[(0,-12,0)]),('theatre',[(0,-92,-6)]),
+                        ('garden',[(u,v,y) for u in (-12,12) for v,y in [(-42,-3),(-72,-6)]])]:
+        damaged = tri[np.array([t!=tag for t in tags])[owners]]
+        assert len(list(faults(c,damaged,samples)))==len(samples)
+    rings,ribs = {},{}
+    for b,tag in zip(blocks,tags):
+        if isinstance(tag,tuple):
+            if tag[0]=='rib':
+                ribs.setdefault(tag,[]).append(b.mesh.vertices)
+            elif tag[0]!='bench':
+                assert b.mesh.is_volume
+                rings.setdefault(tag,[]).append(b.mesh.vertices)
+    assert len(ribs)==88 and len(rings)==24
+    for chain in ribs.values():
+        assert all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(chain,chain[1:]))
+        assert np.linalg.norm(chain[0][-2]-chain[-1][-1])>8
+    for ring in rings.values():
+        assert len(ring)==128
+        for i,b in enumerate(ring):
+            a,d = ring[i-1],ring[(i+1)%128]
+            assert (np.linalg.norm(a[:,None]-b,axis=2)<1e-5).sum()==4
+            assert np.linalg.norm(a[:,None]-d,axis=2).min()>1e-3
+
+
+def test_granarium_bins_hoist_balance_and_damage():
+    from core.architecture.granarium import granarium, site, faults, routes
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'granarium':True}))
+    assert c.refectory and c.cloister
+    granarium(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('granarium') for b in blocks]
+    assert len(tags)>10000 and tags.count('wheat')==24*120 and tags.count('line')==12
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(c,tri))
+    assert not errors, errors[:6]
+    x,z = site(c)
+    owners = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri[:,:,2].min(1),tri[:,:,2].max(1)
+    stairs = [p for p in routes() if -p[1]>24 and (-p[1]-24)%16<6]
+    assert len(stairs)==45
+    for u,v,y in stairs:
+        mask = (lo<=z+v)&(hi>=z+v)
+        strip = tri[mask]
+        removed = [i for i in np.unique(owners[mask]) if tags[i]=='step']
+        assert removed and list(faults(c,strip[~np.isin(owners[mask],removed)],[(u,v,y)]))
+        obstacle = [x+u,c.b+y+1,z+v]+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+        assert list(faults(c,np.vstack((strip,[obstacle])),[(u,v,y)]))
+    for tag,samples in [('bridge',[(0,-12,0)]),('walk',[(a,-32-16*k,-3*k-3)
+                                                for k in range(3) for a in (-21,0,21)])]:
+        damaged = tri[np.array([t!=tag for t in tags])[owners]]
+        assert len(list(faults(c,damaged,samples)))==len(samples)
+    rings,ribs,lines = {},{},[]
+    for b,tag in zip(blocks,tags):
+        if tag=='line':
+            lines.append(b.mesh.extents[1])
+        if isinstance(tag,tuple):
+            if tag[0]=='rib':
+                ribs.setdefault(tag,[]).append(b.mesh.vertices)
+            else:
+                assert b.mesh.is_volume
+                rings.setdefault(tag,[]).append(b.mesh.vertices)
+    assert np.allclose(np.reshape(lines,(6,2)).sum(1),6.31)
+    assert len(ribs)==8 and len(rings)==414
+    for chain in ribs.values():
+        assert all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(chain,chain[1:]))
+        assert np.linalg.norm(chain[0][-2]-chain[-1][-1])>8
+    for tag,ring in rings.items():
+        assert len(ring)==(24 if tag[0]=='wheel' else 20)
+        for i,b in enumerate(ring):
+            a,d = ring[i-1],ring[(i+1)%len(ring)]
+            assert (np.linalg.norm(a[:,None]-b,axis=2)<1e-5).sum()==4
+            assert np.linalg.norm(a[:,None]-d,axis=2).min()>1e-3

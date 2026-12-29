@@ -44,6 +44,9 @@ def compose(c):
                 c.add('dress',pos if axis=='x' else pos[::-1],dims if axis=='x' else dims[::-1])
             for k in range(bays):
                 center=(a+(k+.5)*(b-a)/bays)*scale
+                if axis=="x" and a==-69 and side==1 and j==3 and k==1:
+                    v.arch(X(-61)-mid,X(1.22),Y(22.05),Y(24.55),.24,"palm_gate","dress")
+                    continue
                 if axis=="x" and a==-45 and side==1 and j in (3,4) and k==3:
                     floor = 22.05 if j==3 else 26.75
                     v.arch(center-mid,1.05*sx,Y(floor),Y(floor+2.45),.21,f"vice:{j}","dress")
@@ -256,6 +259,8 @@ def compose(c):
     from .throne import throne_hall
     throne_hall(c,X,Y,Z)
     skew(start)
+    from .palmenhof import garden as palms
+    palms(c,X,Y,Z)
     range_(-45,-12,-5.4,11.6,0,33.8,46.2,7,5)
     from .palas import singers_hall
     singers_hall(c,X,Y,Z)

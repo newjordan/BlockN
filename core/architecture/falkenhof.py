@@ -86,7 +86,8 @@ def mews(c,X,Y,N,roof):
         c.ring('spire',X(531),z,X(3),X(.36),Y(36),Y(45),top_radius=X(.44))
         c.lathe('pinnacle',X(531),z,[(Y(45),X(.44)),(Y(47),X(.05))])
         c.run('tower','x',X(534),N(-138-6.75*s),X(12),Y(H),Y(H+1),N(.5))
-    c.run('dress','z',N(-138),X(539.7),N(13),Y(H),Y(H+1),X(.6))
+    for s in SIDES:
+        c.run('dress','z',N(-138-4.5*s),X(539.7),N(4),Y(H),Y(H+1),X(.6))
 
 
 def intact(parts):

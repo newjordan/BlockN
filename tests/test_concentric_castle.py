@@ -370,3 +370,25 @@ def test_felsenwerk(parts):
         nearby = [b for b in boxes if b.overlap(lane,0) and b.overlap(lane,2)]
         obstruction = Bounds(mid,tuple(x+.1 for x in mid))
         assert lane in list(faults(nearby+[obstruction]))
+
+
+def test_flutburg(parts):
+    from core.architecture.flutburg import STAGES, faults, keys, lanes
+    local = [p for p in parts if p.position[0]>366]
+    boxes = list(map(Bounds.of,local))
+    assert len(local)>10000 and not (errors := list(faults(boxes))), errors[:3]
+    critical = [p for p in local if list(keys([p]))]
+    want = Counter(keys(critical))
+    assert len(critical)==len(want)==624
+    assert sum(isinstance(k,str) for k in want)==66
+    for a,h in STAGES:
+        assert all((a,j) in want for j in range(12))
+        assert all((a+18,s,'weight') in want for s in (-1,1))
+        for field,tag in [('guard',(a+18,0)),('guard',(a+18,1)),('spill',(a,8))]:
+            assert next(faults([b for p,b in zip(local,boxes) if p.parameters.get(field)!=tag]),None)
+    for lost in critical:
+        assert Counter(keys(p for p in critical if p is not lost))!=want
+    for lane in lanes():
+        mid = tuple((a+b)/2 for a,b in zip(lane.low,lane.high))
+        nearby = [b for b in boxes if b.overlap(lane,0)>0 and b.overlap(lane,2)>0]
+        assert lane in list(faults(nearby+[Bounds(mid,tuple(x+.1 for x in mid))]))

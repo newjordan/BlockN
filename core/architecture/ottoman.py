@@ -56,7 +56,7 @@ FORMS = {form.name: form for form in (
          (30, 46, 40), ("quarter", "revak", "imperial"),
          frozenset({"great_arch", "dome", "minaret_wall", "mihrab"}),
          {"bays": 12, "levels": 2},
-         parameters=("tuzla", "boyahane", "fener", "karhane", "ipek", "rasat", "sirat", "tersane", "cark", "kagit", "kemer", "karavan", "pearl", "imaret", "kiln", "hammam", "muezzin"), rules={"bays": [8, 24], "bays_step": 2, "bays_meaning": "even count of arched lights in the great drum",
+         parameters=("koza", "buzluk", "tuzla", "boyahane", "fener", "karhane", "ipek", "rasat", "sirat", "tersane", "cark", "kagit", "kemer", "karavan", "pearl", "imaret", "kiln", "hammam", "muezzin"), rules={"bays": [8, 24], "bays_step": 2, "bays_meaning": "even count of arched lights in the great drum",
                 "levels": [1, 3], "levels_meaning": "serefe, the ringed balconies, on each minaret",
                 "width": [16, 52], "height": [30, 72], "depth": [20, 72],
                 "period": "Classical Ottoman, 16th to 17th centuries",
@@ -146,6 +146,18 @@ class Mosque(Coursed):
             if self.request.parameters.get('cark'):
                 from .cark import cascade
                 cascade(self)
+        if self.request.parameters.get('koza'):
+            if not (self.sails and self.d == 72 and self.w == 42) or any(
+                    self.request.parameters.get(k) for k in ('buzluk','tuzla','boyahane','fener','karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln','kagit','cark','tersane')):
+                raise ValueError('koza needs the vacant imperial east bank')
+            from .koza import works
+            works(self)
+        if self.request.parameters.get('buzluk'):
+            if not (self.sails and self.d == 72 and self.w == 42) or any(
+                    self.request.parameters.get(k) for k in ('tuzla','boyahane','fener','karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln','kagit','cark','tersane')):
+                raise ValueError('buzluk needs the vacant imperial east bank')
+            from .buzluk import works
+            works(self)
         if self.request.parameters.get('tuzla'):
             if not (self.sails and self.d == 72 and self.w == 42) or any(
                     self.request.parameters.get(k) for k in ('boyahane','fener','karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln','kagit','cark','tersane')):
@@ -361,7 +373,7 @@ class Mosque(Coursed):
             else:
                 if axis == 'z' and cross > 0 and (any(self.request.parameters.get(k) for k in ('kagit','cark','tersane'))):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'paper.gate', role='door_arch')
-                if axis == 'z' and cross > 0 and (self.request.parameters.get('tuzla') or self.request.parameters.get('boyahane') or self.request.parameters.get('fener') or self.request.parameters.get('karhane') or self.request.parameters.get('ipek') or self.request.parameters.get('sirat') or self.request.parameters.get('rasat')):
+                if axis == 'z' and cross > 0 and (self.request.parameters.get('koza') or self.request.parameters.get('buzluk') or self.request.parameters.get('tuzla') or self.request.parameters.get('boyahane') or self.request.parameters.get('fener') or self.request.parameters.get('karhane') or self.request.parameters.get('ipek') or self.request.parameters.get('sirat') or self.request.parameters.get('rasat')):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'sirat.gate', role='door_arch')
                 if axis == 'z' and cross > 0 and self.request.parameters.get('kemer'):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'kemer.gate', role='door_arch')
@@ -649,6 +661,12 @@ def rule_checks(document, form):
     if any(document.request.parameters.get(k) for k in ('kagit','cark','tersane')):
         from .kagit import intact as paper_intact
         yield ('kagit', paper_intact(placements), 'Paper mill and drying courts', 'Broken paper works', [])
+    if document.request.parameters.get('koza'):
+        from .koza import intact as han_intact
+        yield ('koza', han_intact(placements), 'Silk han', 'Broken caravan route', [])
+    if document.request.parameters.get('buzluk'):
+        from .buzluk import intact as ice_intact
+        yield ('buzluk', ice_intact(placements), 'Ice viaduct', 'Broken cold store', [])
     if document.request.parameters.get('tuzla'):
         from .tuzla import intact as salt_intact
         yield ('tuzla', salt_intact(placements), 'Salt customs', 'Broken saltworks', [])

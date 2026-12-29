@@ -36,8 +36,11 @@ def compose(m):
     for i in range(19):
         lay('mill_foundation', X+14,-6.48,6+2*i,38,6.08,.72)
     for x in (-4.5,32.5):
-        if x>0 and m.request.parameters.get('xativa'):
-            from .xativa import crossing
+        if x>0 and (m.request.parameters.get('xativa') or m.request.parameters.get('kitab')):
+            if m.request.parameters.get('kitab'):
+                from .kitab import crossing
+            else:
+                from .xativa import crossing
             lay('curtain', X+x,0,14.5,1,6,15)
             lay('curtain', X+x,0,34.5,1,6,17)
             lay('lintel', X+x,4,24,1,2,4)
