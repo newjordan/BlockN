@@ -55,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
-         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia"),
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -195,6 +195,13 @@ class Church(Coursed):
         if arena:
             from .naumachia import naumachia
             naumachia(self)
+        salt = self.request.parameters.get('halyke', False)
+        if not isinstance(salt, bool) or (salt and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena)))):
+            raise ValueError('halyke requires a free triconch forecourt')
+        if salt:
+            from .halyke import halyke
+            halyke(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -951,6 +958,11 @@ def rule_checks(document, form):
         ok = ok and choir_clear(c, [(_lo(p), _hi(p)) for p in placements])
         yield ('lateral_choirs', ok, 'Both semi-domes close over a clear cross aisle.',
                'Broken choir masonry or blocked passage or light.', [p.id for p in shells] * (not ok))
+
+        if document.request.parameters.get('halyke'):
+            from .halyke import intact
+            yield ('halyke', intact(placements), 'Exchange and saline complete.',
+                   'Damaged dome, bridge, stair or brine cascade.', [])
 
         if document.request.parameters.get('naumachia'):
             from .naumachia import intact

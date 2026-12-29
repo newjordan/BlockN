@@ -274,6 +274,9 @@ def rule_checks(document, _form):
         from . import reitschule
         from . import donner
         from . import schildrad
+        from . import lazarett
+        yield ("lazarett", lazarett.intact(document.placements), "Recovery wards complete.",
+               "Lost ward arch, bridge key, ramp or bed.", [])
         yield ("schildrad", schildrad.intact(document.placements), "Harness hall complete.",
                "Lost proof arch, range stair, target or carousel component.", [])
         yield ("donner", donner.intact(document.placements), "Gun decks complete.",
