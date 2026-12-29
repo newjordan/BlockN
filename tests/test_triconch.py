@@ -686,3 +686,134 @@ def test_hyalos_damage():
                       (('terrace',1,1),10,-30,3.4),(('rise',2,-1,5),-4,-54.2,7.6)]:
         keep = np.array([b.parameters.get('glass')!=tag for b in blocks])
         assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
+
+
+def test_porphyra_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.porphyra import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,porphyra=True)))
+    doc = c.compose()
+    assert sum('purple' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    from core.architecture.porphyra import signature
+    groups = {}
+    for p in doc.placements:
+        key = signature(p)
+        if key is not None:
+            groups.setdefault(key,[]).append(p)
+    keys = [k for k in groups if isinstance(k,str) and k.startswith(('purple.','sinai.'))]
+    assert len(keys)==134
+    for key in keys + [('cap',i) for i in range(5)] + [('tower',1,9,3)]:
+        lost = groups[key][0]
+        assert not intact(p for g in groups.values() for p in g if p is not lost)
+    for key in ['jet','feed',('leg',4),('vat',2,-1,3,4),('dip',0,1,3),('tray',1,2,7)]:
+        assert not intact(p for k,g in groups.items() if key!=k for p in g)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag,x,v,y in [('court',0,-34,9.4),('quay',5,-108,.4),(('mole',1),17,-126,.4),
+                      (('landing',1),5,-70,6.4),(('rise',5),0,-6.2,1.6),(('step',2,5),5,-100.2,2.2)]:
+        keep = np.array([b.parameters.get('purple')!=tag for b in blocks])
+        assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
+
+
+def test_loutra_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.loutra import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,loutra=True)))
+    doc = c.compose()
+    assert sum('thermal' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    from core.architecture.loutra import signature
+    groups = {}
+    for p in doc.placements:
+        key = signature(p)
+        if key is not None:
+            groups.setdefault(key,[]).append(p)
+    keys = [k for k in groups if isinstance(k,str) and k.startswith('loutra.')]
+    assert len(keys)==63
+    for key in keys + [('conch',s,k,7) for s in (-1,1) for k in range(12)] + [
+            ('shell',k,9) for k in range(15)] + [('pila',2,3,5,k) for k in range(6)]:
+        lost = groups[key][0]
+        assert not intact(p for g in groups.values() for p in g if p is not lost)
+    for key in ['water','channel',('leg',4),('pool',1,2,3),('fan','+1-1')]:
+        assert not intact(p for k,g in groups.items() if key!=k for p in g)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for j in range(3):
+        d,h = 20+26*j,3.4+3*j
+        for tag,x,v,y in [(('table',j,1,1),1,-d-1,h),(('step',j,5),0,-d+13.8,h-1.8)]:
+            keep = np.array([b.parameters.get('thermal')!=tag for b in blocks])
+            assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
+
+
+def test_pyrsos_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.pyrsos import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,pyrsos=True)))
+    doc = c.compose()
+    assert sum('torch' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    lo,hi = tri.min(1),tri.max(1)
+    def nearby(x,v):
+        return (lo[:,0]<=x+.01)&(hi[:,0]>=x-.01)&(lo[:,2]<=z+v+.01)&(hi[:,2]>=z+v-.01)
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri[nearby(x,v)],obstruction.triangles]),[(x,z+v,y)]))
+    from core.architecture.pyrsos import signature
+    groups = {}
+    for p in doc.placements:
+        key = signature(p)
+        if key is not None:
+            groups.setdefault(key,[]).append(p)
+    keys = [k for k in groups if isinstance(k,str) and k.startswith('pyrsos.')]
+    assert len(keys)==112
+    critical = [groups[k][0] for k in keys]
+    critical.extend(groups[k][0] for k in groups if k not in keys)
+    assert intact(critical)
+    for key in keys + [('ramp',i) for i in range(259)] + [('cap',k,11) for k in range(14)]:
+        lost = groups[key][0]
+        assert not intact(p for p in critical if p is not lost)
+    for key in ['flow',('bond',1),('leg',0,4),('tank',1,2),('fan','+1-1')]:
+        assert not intact(p for k,g in groups.items() if key!=k for p in g)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for i in range(0,256,16):
+        x,v,y = list(route())[86+3*i+1]
+        keep = np.array([b.parameters.get('torch')!=('ramp',i) for b in blocks])
+        assert list(blocked(tri[nearby(x,v)&keep[labels]],[(x,z+v,y)]))

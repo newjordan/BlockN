@@ -1094,6 +1094,10 @@ def compose(c):
     thalermill(c, X, Y, N, pitched_roof)
     from .eidburg import regalia
     regalia(c, X, Y, N, pitched_roof)
+    from .gericht import tribunal
+    tribunal(c, X, Y, N, pitched_roof)
+    from .lanzen import armoury
+    armoury(c, X, Y, N, pitched_roof)
 
     # 10. REFLECT NORTH-POSITIVE PLAN INTO GLTF (-Z = NORTH, +X = EAST)
     # =========================================================================

@@ -66,7 +66,7 @@ def build_noria(m):
     bed('carrier',44,4,1.7,8,1.4,1.2)
     bed('acequia',32,5.4,1.55,32,.16,.8,JADE)
     for v in (1.05,2.05):
-        if v == 2.05 and (m.request.parameters.get('dyeworks') or m.request.parameters.get('mirage') or m.request.parameters.get('azud') or m.request.parameters.get('harir') or m.request.parameters.get('aljibe') or m.request.parameters.get('waraq') or m.request.parameters.get('sikka') or m.request.parameters.get('rukham') or m.request.parameters.get('rasad') or m.request.parameters.get('xativa') or m.request.parameters.get('maydan') or m.request.parameters.get('zayt') or m.request.parameters.get('kitab')):
+        if v == 2.05 and (m.request.parameters.get('dyeworks') or m.request.parameters.get('mirage') or m.request.parameters.get('azud') or m.request.parameters.get('harir') or m.request.parameters.get('aljibe') or m.request.parameters.get('waraq') or m.request.parameters.get('sikka') or m.request.parameters.get('rukham') or m.request.parameters.get('rasad') or m.request.parameters.get('xativa') or m.request.parameters.get('maydan') or m.request.parameters.get('zayt') or m.request.parameters.get('kitab') or m.request.parameters.get('attar') or m.request.parameters.get('mizan')):
             from .dyeworks import X
             for a,b in [(16,X-.4),(X+.4,48)]:
                 bed('lip',(a+b)/2,5.4,v,b-a,.5,.2,OCHRE)

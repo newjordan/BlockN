@@ -12,7 +12,7 @@ from core.architecture.io import export_mesh_artifact
 OUT = Path('build/apprenticeship/castles-showcase')
 
 
-def geometry(path, exclude=(), *, inks=None):
+def geometry(path, exclude=(), *, inks=None, face_counts=None):
     scene = trimesh.load_scene(path, process=False)
     faces, colors, bounds = [], [], []
     for node in scene.graph.nodes_geometry:
@@ -22,6 +22,8 @@ def geometry(path, exclude=(), *, inks=None):
         mesh = scene.geometry[key]
         v = trimesh.transform_points(mesh.vertices, matrix)
         faces.append(v[mesh.faces])
+        if face_counts is not None:
+            face_counts.append(len(mesh.faces))
         color = mesh.visual.material.main_color[:3]
         if inks:
             color = inks.get(node.split('.')[1], color)

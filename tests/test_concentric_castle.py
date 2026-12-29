@@ -392,3 +392,94 @@ def test_flutburg(parts):
         mid = tuple((a+b)/2 for a,b in zip(lane.low,lane.high))
         nearby = [b for b in boxes if b.overlap(lane,0)>0 and b.overlap(lane,2)>0]
         assert lane in list(faults(nearby+[Bounds(mid,tuple(x+.1 for x in mid))]))
+
+
+def test_erzfall_damage():
+    from core.architecture.erzfall import build_document, faults, lanes, fall
+    stones = build_document().placements
+    boxes = list(map(Bounds.of, stones))
+    assert len(stones)>10000 and not list(faults(boxes))
+    for lane in lanes():
+        assert lane in list(faults(boxes+[lane]))
+    for i in range(4):
+        assert next(faults([b for b,p in zip(boxes,stones) if p.parameters.get('escort')!=i]),None)
+    arches = [p for p in stones if p.parameters.get('unit')=='voussoir']
+    def rings(parts):
+        return Counter(p.parameters['host_id'] for p in parts if p.parameters['keystone'])
+    expected = rings(arches)
+    assert len(expected)==sum(expected.values())==93
+    for lost in arches:
+        if lost.parameters['keystone']:
+            assert rings(p for p in arches if p is not lost)!=expected
+    # Test actual contact between successive sloping beds, not just their IDs.
+    for s in (-1,1):
+        beds = [b for b,p in zip(boxes,stones) if (tag:=p.parameters.get('chute')) and tag[0]==s and tag[2]=='sole']
+        def continuous(chain):
+            return (chain[0].low[0]==-56 and chain[-1].high[0]==-18 and
+                    all(a.high[0]==b.low[0] and a.low[1]+.25==b.high[1]==fall(b.low[0])
+                        for a,b in zip(chain,chain[1:])))
+        assert len(beds)==19 and continuous(beds)
+        for i in range(len(beds)):
+            assert not continuous(beds[:i]+beds[i+1:])
+        for j in range(6):
+            parts = {k:b for b,p in zip(boxes,stones) if (tag:=p.parameters.get('press')) and tag[:2]==(s,j) for k in [tag[2]]}
+            assert parts['hammer'].high[1]==pytest.approx(parts['rod'].low[1])
+            assert parts['lug'].low[1]==pytest.approx(parts['cam'].high[1])
+
+
+def test_brotstein_damage():
+    from core.architecture.brotstein import build_document, faults, lanes
+    parts = build_document().placements
+    boxes = list(map(Bounds.of, parts))
+    assert len(parts)>10000 and not list(faults(boxes))
+    for lane in lanes():
+        local = [b for b in boxes if lane.overlap(b,0)>0 and lane.overlap(b,2)>0]
+        assert lane in list(faults(local+[lane]))
+    for key,n in [('rise',30),('road',5)]:
+        tags = {p.parameters[key] for p in parts if key in p.parameters}
+        assert len(tags)==n
+        for lost in tags:
+            assert next(faults([b for p,b in zip(parts,boxes) if p.parameters.get(key)!=lost]),None)
+    keys = [p for p in parts if p.parameters.get('keystone')]
+    assert len(keys)==114
+    assert len({p.parameters['oven'] for p in keys if 'oven' in p.parameters})==48
+    for lost in keys:
+        assert len({p.parameters['host_id'] for p in keys if p is not lost})==113
+    cages = {p.parameters['lift']:b for p,b in zip(parts,boxes) if 'lift' in p.parameters}
+    def suspended(chain):
+        for s in (-1,1):
+            for t in (-1,1):
+                deck = chain.get((s,t,'deck'))
+                for j in (-1,1):
+                    rod = chain.get((s,t,j))
+                    if not deck or not rod or abs(rod.low[1]-deck.high[1])>1e-5 or rod.high[1]!=pytest.approx(14):
+                        return False
+                    if min(rod.overlap(deck,a) for a in (0,2))<.15:
+                        return False
+        return True
+    assert suspended(cages)
+    for lost in cages:
+        assert not suspended({k:v for k,v in cages.items() if k!=lost})
+
+
+def test_sielstein_damage():
+    from core.architecture.sielstein import build_document, connected, faults, lanes
+    ps = build_document().placements
+    boxes = list(map(Bounds.of,ps))
+    assert len(ps)>10000 and not list(faults(boxes))
+    keys = [p for p in ps if p.parameters.get('keystone')]
+    assert {p.parameters['barrel'] for p in keys if 'barrel' in p.parameters}==set(range(20))
+    assert len(keys)==72
+    for lost in keys:
+        assert len({p.parameters['host_id'] for p in keys if p is not lost})==71
+    drive = {p.parameters[k]:b for p,b in zip(ps,boxes) for k in ('pump','leaf') if k in p.parameters}
+    assert len(drive)==38 and connected(drive)
+    for lost in drive:
+        assert not connected({k:b for k,b in drive.items() if k!=lost})
+    walks = [(p.parameters.get('walk'),b) for p,b in zip(ps,boxes) if b.low[0]<2 and abs(b.low[2])<10]
+    tags = {t for t,b in walks if t}
+    assert len(tags)==67
+    for lost in tags:
+        assert next(faults([b for t,b in walks if t!=lost]))
+    for lane in lanes():
+        assert lane in list(faults([b for _,b in walks]+[lane]))

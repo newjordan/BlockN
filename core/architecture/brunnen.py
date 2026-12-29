@@ -36,8 +36,8 @@ def well(c,X,Y,N):
                 v.arch(X((j+.5)*23/n-11.5),min(X(r),Y(top-spring-.6)),Y(base),Y(spring),X(.5),f'leat.{i}.{k}.{j}','rib')
             c.run('curtain','x',X(619.5),N(-z),X(23),Y(base),Y(top),N(1),v)
     flag(608,632.2,129,137,31.4)
-    for z in (129.3,136.7):
-        c.run('tower','x',X(619.5),N(-z),X(23),Y(31.4),Y(32.6),N(.6))
+    for x,z,length in ((609,129.3,2),(622,129.3,18),(619.5,136.7,23)):
+        c.run("tower","x",X(x),N(-z),X(length),Y(31.4),Y(32.6),N(.6))
     for j in range(27):
         x=606.5+j
         h=32.4+j*.034

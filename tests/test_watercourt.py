@@ -526,3 +526,85 @@ def test_kitab():
         x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
         blocked.append(((x-.05,f,z-.05),(x+.05,f+.05,z+.05)))
     assert len(list(faults(m,blocked))) == len(list(lanes()))
+
+
+def test_attar():
+    from core.architecture.attar import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'attar': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000, [str(c)[:400] for c in result.quality.checks if c.status == 'fail']
+    load = [p for p in members if 'attar' in p.parameters or p.parameters.get('part') in ('lock_leaf','swan_neck','condenser') or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('attar.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==157
+    for key in keys+[next(p for p in load if p.parameters.get('part')==tag) for tag in ('shell','eye','belt','receiver','retort','lock_leaf','swan_neck','condenser')]:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('court','bridge','rill','terrace','tread','inlet_tile','water'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,h in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='attar' and not ok, tag
+        members.insert(i,p)
+    # Exercise every clearance envelope in a single sweep.
+    blocked = boxes.copy()
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        blocked.append(((x-.05,f,z-.05),(x+.05,f+.05,z+.05)))
+    assert len(list(faults(m,blocked))) == len(list(lanes()))
+
+
+def test_mizan():
+    from core.architecture.mizan import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'mizan': 4})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000, [str(c)[:400] for c in result.quality.checks if c.status == 'fail']
+    load = [p for p in members if 'mizan' in p.parameters or p.parameters.get('part') in ('float','fork','pivot','gnomon') or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('mizan.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==230
+    for key in keys+[next(p for p in load if p.parameters.get('part')==tag) for tag in ('shell','scale','belt','mater','pointer','rete','float','fork','pivot','gnomon')]:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('apron','walk','rill','meridian','tread','inlet_tile','race','pool','dais'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,h in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='mizan' and not ok, tag
+        members.insert(i,p)
+    # Exercise every clearance envelope in a single sweep.
+    blocked = boxes.copy()
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        blocked.append(((x-.05,f,z-.05),(x+.05,f+.05,z+.05)))
+    assert len(list(faults(m,blocked))) == len(list(lanes()))
+    from core.architecture.mizan import dial
+    import numpy as np
+    noon, evening = ({(tag,i): mesh.centroid for tag,i,mesh,_ in dial(hour)} for hour in (12,18))
+    for key,(x,y,z) in noon.items():
+        expected = (x,y,z) if key[0]=='mater' else (y,-x,z)
+        assert np.allclose(evening[key],expected)

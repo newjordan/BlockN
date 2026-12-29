@@ -55,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
-         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos", "gnapheion", "prokonnesos", "hyalos"),
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos", "gnapheion", "prokonnesos", "hyalos", "porphyra", "loutra", "pyrsos"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -237,6 +237,27 @@ class Church(Coursed):
         if glass:
             from .hyalos import hyalos
             hyalos(self)
+        purple = self.request.parameters.get('porphyra', False)
+        if not isinstance(purple, bool) or (purple and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music, docks, wool, marble, glass)))):
+            raise ValueError('porphyra requires a free triconch forecourt')
+        if purple:
+            from .porphyra import porphyra
+            porphyra(self)
+        steam = self.request.parameters.get('loutra', False)
+        if not isinstance(steam, bool) or (steam and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music, docks, wool, marble, glass, purple)))):
+            raise ValueError('loutra requires a free triconch forecourt')
+        if steam:
+            from .loutra import loutra
+            loutra(self)
+        torch = self.request.parameters.get('pyrsos', False)
+        if not isinstance(torch, bool) or (torch and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music, docks, wool, marble, glass, purple, steam)))):
+            raise ValueError('pyrsos requires a free triconch forecourt')
+        if torch:
+            from .pyrsos import pyrsos
+            pyrsos(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -1004,6 +1025,21 @@ def rule_checks(document, form):
             yield ('naustathmos', intact(placements), 'Shipyard and exchange complete.',
                    'Broken dock, crossing or exchange.', [])
 
+        if document.request.parameters.get('porphyra'):
+            from .porphyra import intact
+            yield ('porphyra', intact(placements), 'Purple terraces complete.',
+                   'Broken crossing, dye works or shellfish port.', [])
+
+        if document.request.parameters.get('loutra'):
+            from .loutra import intact
+            yield ('loutra', intact(placements), 'Thermal terraces complete.',
+                   'Broken hypocaust, bath or aqueduct.', [])
+
+        if document.request.parameters.get('pyrsos'):
+            from .pyrsos import intact
+            yield ('pyrsos', intact(placements), 'Signal tower complete.',
+                   'Broken ramp, lantern or aqueduct.', [])
+
         if document.request.parameters.get('hyalos'):
             from .hyalos import intact
             yield ('hyalos', intact(placements), 'Glassworks complete.',
@@ -1256,7 +1292,7 @@ def rule_checks(document, form):
            [p.id for group in arms.values() for p in group] + [p.id for p in covers] if not ok else [])
 
     # 9. Follow the central crown from the shell through the oculus cap to the finial.
-    roofs = max((float(_points(p)[:, 1].max()) for p in roles["roof"] if not p.parameters.get("pharos")), default=0.0)
+    roofs = max((float(_points(p)[:, 1].max()) for p in roles["roof"] if not p.parameters.get("pharos") and not p.parameters.get("torch")), default=0.0)
     cross = [p for p in roles["finial"] if "cross" in str(p.parameters.get("construction"))]
     tip = max(cross, key=lambda p: _hi(p)[1], default=None)
     caps = [p for p in roles["cornice"] if p.parameters.get("construction") == "lead cap"
