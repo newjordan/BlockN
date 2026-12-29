@@ -6,7 +6,11 @@ It carries the full generator: every period architect shown below, the settlemen
 <!-- MONUMENTS:START -->
 ## Monumental Stone & Timber Collection
 
-BlockN's continuous stone and timber architecture expansion now ships **`1870` architecture modules**, **`995` indexed timber monument streams**, and **`200` watertight world landmark monuments** across five dedicated monumental registries (European & Crusader citadels, Gothic & Renaissance cathedrals, Japanese `kigumi` masterworks, world stone wonders, and global heavy carpentry). [Full collection index, usage, and showcase plates](docs/MONUMENTS.md).
+<a href="https://newjordan.github.io/BlockN/public/blockn-monuments-release-update.mp4"><img src="public/blockn-monuments-release-update-cover.png" alt="BlockN Monuments Release Update film: Château de Chambord, Florence Duomo, Himeji Shirasagi-jō, and Jinju Nam Spiral" width="840"></a>
+
+[Watch the 45-second Monuments Release Update film (1080p MP4, 6.7 MB, with sound)](https://newjordan.github.io/BlockN/public/blockn-monuments-release-update.mp4) · [Full collection index, usage, and showcase plates](docs/MONUMENTS.md) · [v0.2.0 Release Notes](https://github.com/newjordan/BlockN/releases/tag/v0.2.0)
+
+BlockN's continuous stone and timber architecture expansion now ships **`1870` architecture modules**, **`995` indexed timber monument streams**, and **`200` watertight world landmark monuments** across five dedicated monumental registries (European & Crusader citadels, Gothic & Renaissance cathedrals, Japanese `kigumi` masterworks, world stone wonders, and global heavy carpentry).
 
 [![Gothic Cathedral Lucerna Crossing Lantern](docs/monuments/lucerna-crossing-lantern.jpg)](docs/MONUMENTS.md)
 [![Château de Chambord Double-Helix Keep](docs/monuments/neon-chambord-helix.jpg)](docs/MONUMENTS.md)
