@@ -10,6 +10,19 @@ WATER = (47,146,164,255)
 BRONZE = (186,109,45,255)
 
 
+def wheel(bar,j,h,v):
+    for k in range(24):
+        a,b = k*pi/12,(k+1)*pi/12
+        def rim(x,t,r=2):
+            return x,h+r*cos(t),v+r*sin(t)
+        for s in (-1,1):
+            bar(('rim',j,k,s),rim(s,a),rim(s,b),.105)
+            if k%3==0:
+                bar(('spoke',j,k,s),(s,h,v),rim(s,a),.1)
+        for q in range(3):
+            bar(('bucket',j,k,q),rim(-1.2,a,1.8+q*.16),rim(1.2,a,1.8+q*.16),.1)
+
+
 def gnapheion(c):
     z = c.z0-c.narthex-c.outer
 
@@ -42,16 +55,7 @@ def gnapheion(c):
         bed(('fall',j),0,v-3.86,2.8,.28,y+.25,y+4.25,'floor',WATER)
         h = y+2.15
         bar(('shaft',j),(-9,h,v),(9,h,v),.24)
-        for k in range(24):
-            a,b = k*pi/12,(k+1)*pi/12
-            def rim(x,t,r=2):
-                return x,h+r*cos(t),v+r*sin(t)
-            for s in (-1,1):
-                bar(('rim',j,k,s),rim(s,a),rim(s,b),.105)
-                if k%3==0:
-                    bar(('spoke',j,k,s),(s,h,v),rim(s,a),.1)
-            for q in range(3):
-                bar(('bucket',j,k,q),rim(-1.2,a,1.8+q*.16),rim(1.2,a,1.8+q*.16),.1)
+        wheel(bar,j,h,v)
         for s in (-1,1):
             # Shop floors span longitudinal foundation walls.
             if j:

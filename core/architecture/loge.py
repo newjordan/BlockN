@@ -126,7 +126,7 @@ def faults(tri):
     yield from blocked(tri[tri[:,:,2].min(1)<Z+12]-[0,0,Z],route())
 
 
-def approach(c,bed,spans):
+def approach(c,bed,spans,*,pinnacles=True):
     # Split each pointed order around a single two-chord key.
     bed('tower',10,0,12.86,4,4,.59,'floor')
     for j in range(spans+1):
@@ -134,7 +134,8 @@ def approach(c,bed,spans):
         bed('pier',x,0,0,1.6,5,7)
         for s in (-1,1):
             bed('spur',x,s*2.45,0,1,1,14.6)
-            c.spire(x,14.6,Z+s*2.45,1.12,4,'pinnacle')
+            if pinnacles:
+                c.spire(x,14.6,Z+s*2.45,1.12,4,'pinnacle')
         if j==spans:
             break
         bed(('road',j),x+4,0,12.85,8,4.8,.6,'floor')

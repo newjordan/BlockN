@@ -438,3 +438,68 @@ def test_tuzla():
     for x,z,y in list(route())[::19]:
         p = np.array([x,y+1,Z+z])
         assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_buzluk():
+    import numpy as np
+    from core.architecture.buzluk import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'buzluk':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'buzluk' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('buzluk.')]
+    assert len(keys)==120
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag,n in dict(liner=720,felt=720,jacket=720,step=288,merlon=64,load=2).items():
+        parts = [p for p in critical if p.parameters.get('buzluk')==tag]
+        assert len(parts)==n
+        assert not intact([q if q is not parts[-1] else parts[0] for q in critical])
+    for tag in {p.parameters['buzluk'] for p in critical if 'buzluk' in p.parameters}:
+        p = next(q for q in critical if q.parameters.get('buzluk')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('entry','step','deck','walk','court'):
+        assert next(faults(boxes[[p.parameters.get('buzluk')!=tag for p in ps]]))
+    for x,z,y in list(route())[::10]:
+        p = np.array([x,y+1,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_koza():
+    import numpy as np
+    from core.architecture.koza import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'koza':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'koza' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    beams = [p for p in critical if p.parameters.get("koza")=="balance"]
+    for p in critical:
+        if p.parameters.get("koza")=="chain" and np.isclose(_hi(p)[1],5.62):
+            assert any(np.all(_lo(b)[::2]<=_lo(p)[::2]) and np.all(_hi(b)[::2]>=_hi(p)[::2])
+                       and np.isclose(_lo(b)[1],_hi(p)[1]) for b in beams)
+    keys = [p for p in critical if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('koza.')]
+    assert len(keys)==174
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag,n in dict(incline=576,bolt=254,pan=8,merlon=48,dais=108,balance=2).items():
+        parts = [p for p in critical if p.parameters.get('koza')==tag]
+        assert len(parts)==n
+        assert not intact([q if q is not parts[-1] else parts[0] for q in critical])
+    for tag in {p.parameters['koza'] for p in critical if 'koza' in p.parameters}:
+        p = next(q for q in critical if q.parameters.get('koza')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('entry','incline','bridge','yard','floor'):
+        assert next(faults(boxes[[p.parameters.get('koza')!=tag for p in ps]]))
+    for x,z,y in list(route())[::10]:
+        p = np.array([x,y+1,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))

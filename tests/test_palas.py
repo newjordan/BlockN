@@ -303,3 +303,25 @@ def test_minnesang_damage():
         assert not clear(boxes+[foot])
         assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
                           or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_palmenhof_damage():
+    from core.architecture.palmenhof import intact, clear, route, signature
+    parts = build_document(BuildRequest(product=BAVARIA,seed=41)).placements
+    groups = {}
+    for p in parts:
+        key = signature(p)
+        if key:
+            groups.setdefault(key,[]).append(p)
+    assert intact(parts), {tag:sum(k==tag for k,v in groups) for tag,v in groups}
+    assert sum(p.position[2]<-24 and p.position[0]<-49 for p in parts)>10000
+    boxes = [Bounds.of(p) for p in parts if p.position[0]<-48 and p.position[1]>31 and p.position[2]<3]
+    paths = list(route())
+    assert clear(boxes)
+    for tag in {k for k,v in groups}:
+        for lost in [key for key in groups if key[0]==tag][::7]:
+            assert not intact(p for key,g in groups.items() if key!=lost for p in g)
+    for foot in paths[::8]:
+        assert not clear(boxes+[foot])
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])

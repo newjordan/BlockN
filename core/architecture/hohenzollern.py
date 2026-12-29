@@ -848,6 +848,10 @@ def compose(c):
         lodge(c, X, Y, N, pitched_roof)
         from .falkenhof import mews
         mews(c, X, Y, N, pitched_roof)
+        from .rossburg import palace
+        palace(c, X, Y, N, pitched_roof)
+        from .brunnen import well
+        well(c, X, Y, N)
         from .brueckenkapelle import chapel
         chapel(c, X, Y, N, pitched_roof)
         from .royal_library import library

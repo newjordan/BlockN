@@ -450,3 +450,79 @@ def test_maydan():
         x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
         blocked.append(((x-.05,f,z-.05),(x+.05,f+.05,z+.05)))
     assert len(list(faults(m,blocked))) == len(list(lanes())) == 66
+
+
+def test_zayt():
+    from core.architecture.zayt import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'zayt': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000, [str(c)[:400] for c in result.quality.checks if c.status == 'fail']
+    load = [p for p in members if 'oil' in p.parameters or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('zayt.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==172
+    for key in keys+[next(p for p in load if p.parameters.get('part')==tag) for tag in ('cupola','crown','drum','bed','rim','runner','amphora')]:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('oil_quay','ferry','settler','fall','inlet_tile'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,h in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='zayt' and not ok, tag
+        members.insert(i,p)
+    # Exercise every clearance envelope in a single sweep.
+    blocked = boxes.copy()
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        blocked.append(((x-.05,f,z-.05),(x+.05,f+.05,z+.05)))
+    assert len(list(faults(m,blocked))) == len(list(lanes())) == 51
+
+
+def test_kitab():
+    from core.architecture.kitab import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'kitab': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000, [str(c)[:400] for c in result.quality.checks if c.status == 'fail']
+    load = [p for p in members if 'book' in p.parameters or p.parameters.get('part') in ('binding','leaf') or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('kitab.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==178
+    for key in keys+[next(p for p in load if p.parameters.get('part')==tag) for tag in ('sky','oculus','belt','bench','binding','leaf')]:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('forum','book_bridge','rag_pool','spill','inlet_tile'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,h in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='kitab' and not ok, tag
+        members.insert(i,p)
+    # Exercise every clearance envelope in a single sweep.
+    blocked = boxes.copy()
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        blocked.append(((x-.05,f,z-.05),(x+.05,f+.05,z+.05)))
+    assert len(list(faults(m,blocked))) == len(list(lanes()))

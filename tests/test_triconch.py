@@ -603,3 +603,86 @@ def test_gnapheion_damage():
                       (('rise',2,-1,5),-11,-45.65,9.6),(('landing',0,1),11,-22,4.4)]:
         keep = np.array([b.parameters.get('fuller')!=tag for b in blocks])
         assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
+
+
+def test_prokonnesos_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.prokonnesos import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,prokonnesos=True)))
+    doc = c.compose()
+    assert sum('marble' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    from core.architecture.prokonnesos import required
+    groups = {}
+    for p in doc.placements:
+        d = p.parameters
+        tag = d.get('marble')
+        if isinstance(tag,tuple):
+            groups.setdefault(tag,p)
+        if d.get('sinai')=='cap' or d.get('keystone') and str(d.get('opening_id')).startswith(('port.','sinai.')):
+            groups[p.id] = p
+    assert len(groups)==932+len(list(required()))
+    assert intact(groups.values())
+    for lost in groups:
+        assert not intact(p for tag,p in groups.items() if tag!=lost)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag,x,v,y in [('court',0,-8,.4),('deck',0,-70,12.4),('quay',37,-18,.4),
+                      (('shop',1,1),5,-43,4.4),(('step',-1,2,5),-11,-61.65,9.6),
+                      (('landing',1,0),11,-36,4.4)]:
+        keep = np.array([b.parameters.get('marble')!=tag for b in blocks])
+        assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
+
+
+def test_hyalos_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.hyalos import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,hyalos=True)))
+    doc = c.compose()
+    assert sum('glass' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    from core.architecture.hyalos import signature
+    groups = {}
+    for p in doc.placements:
+        key = signature(p)
+        if key is not None:
+            groups.setdefault(key,[]).append(p)
+    keys = [k for k in groups if isinstance(k,str) and k.startswith(('glass.','sinai.'))]
+    assert len(keys)==190
+    for key in keys + [('cap',i) for i in range(9)] + [('shell',j,8,0) for j in range(3)]:
+        lost = groups[key][0]
+        assert not intact(p for g in groups.values() for p in g if p is not lost)
+    for key in ['fall','feed','race',('melt',2),('pier',4),('pane',0,1,3),('abutment',4)]:
+        assert not intact(p for k,g in groups.items() if key!=k for p in g)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag,x,v,y in [('court',4,-8,.4),('deck',0,-70,9.4),
+                      (('terrace',1,1),10,-30,3.4),(('rise',2,-1,5),-4,-54.2,7.6)]:
+        keep = np.array([b.parameters.get('glass')!=tag for b in blocks])
+        assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag

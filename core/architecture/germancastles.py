@@ -277,6 +277,12 @@ def rule_checks(document, _form):
         from . import lazarett
         from . import hirsch
         from . import falkenhof
+        from . import rossburg
+        from . import brunnen
+        yield ("brunnen", brunnen.intact(document.placements), "Draw well complete.",
+               "Lost bridge key, leat, stair, wheel or bucket member.", [])
+        yield ("rossburg", rossburg.intact(document.placements), "Cavalry palace complete.",
+               "Lost ramp flag, casemate key, tracery or tribune member.", [])
         yield ("falkenhof", falkenhof.intact(document.placements), "Falcon court complete.",
                "Missing mews arch, stair, nest component or court boss.", [])
         yield ("hirsch", hirsch.intact(document.placements), "Hunt lodge complete.",
@@ -317,6 +323,9 @@ def rule_checks(document, _form):
         from . import echo
         from . import undine
         from . import bergkristall
+        from . import palmenhof
+        yield ("palmenhof", palmenhof.intact(document.placements), "North palm court complete.",
+               "Missing garden arch, glass, tree, firebed or rise.", [])
         from . import minnesang
         yield ("minnesang", minnesang.intact(document.placements), "Choir palace complete.",
                "Lost crossing or hall key, canopy, stair, stall or pipe.", [])
@@ -357,6 +366,9 @@ def rule_checks(document, _form):
         from . import weinhaus
         from . import federspiel
         from . import schatz
+        from . import eidburg
+        yield ("eidburg", eidburg.intact(document.placements), "Oath bridge and regalia complete.",
+               "Lost arch, seat, seal, guard stair or lift part.", [])
         from . import thalermill
         yield ("thaler", thalermill.intact(document.placements), "Coin works complete.",
                "Lost mint arch, stair, flue or screw assembly.", [])

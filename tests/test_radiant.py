@@ -536,3 +536,132 @@ def test_pontcharite_damage():
     for i in range(60):
         damaged = np.concatenate([b.mesh.triangles for b in steps if b.parameters['charite']!=('rise',i)])
         assert list(blocked(damaged,[(42.2+.4*i,Z,13.25-.2*i)]))
+
+
+def test_chasse_damage():
+    from core.architecture.chasse import faults, route, level, polar, STEP
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'chasse':True}))
+    c.foundation(); c.apse()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, treads, chests = {}, {}, set()
+    for b in blocks:
+        key = b.parameters.get('chasse')
+        if not isinstance(key,tuple):
+            continue
+        if isinstance(key[0],tuple):
+            rings.setdefault(key[0],[]).append(b.mesh)
+        elif key[0]=='rise':
+            treads.setdefault(key[1],[]).append(b.mesh)
+        elif key[0]=='chest':
+            chests.add(key[1:])
+    assert (len(rings),len(treads),len(chests))==(84,128,384)
+    for chain in rings.values():
+        assert all(m.is_volume for m in chain) and bonded(chain+chain[:1])
+        for i in range(len(chain)):
+            assert not bonded([chain[i-1],chain[(i+1)%len(chain)]])
+    assert not list(faults(np.concatenate([b.mesh.triangles for b in blocks])))
+    for i,leaves in treads.items():
+        assert len(leaves)==3 and all(m.is_volume for m in leaves)
+        assert 0 <= round(level(i)-level(i+1),4) <= .15
+        tri = np.array([m.triangles for m in leaves])+[0,17.55,0]
+        samples = [(*polar(np.pi+(i-1.5)*STEP,r),level(i)) for r in (7.8,9,10.1)]
+        for j,(x,z,y) in enumerate(samples):
+            damaged = np.concatenate(np.delete(tri,j,axis=0))
+            assert [hit[:3] for hit in blocked(damaged,samples)]==[(x,z,y)]
+        wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,z])
+        assert next(blocked(np.concatenate([*tri,wall.triangles]),samples),None)
+    deck = [b for b in blocks if b.mesh.bounds[1,2]>32 and b.mesh.bounds[0,2]<59]
+    for j in range(5):
+        damaged = np.concatenate([b.mesh.triangles for b in deck if b.parameters.get('chasse')!=('deck',j)])
+        assert next(blocked(damaged,[(0,36.5+5*j,.45)]),None)
+
+
+def test_cierges_damage():
+    from core.architecture.cierges import extend, faults, Z, F
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'cierges':True}))
+    assert c.framed
+    c.west(); extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    chains, ribs, slings, bridles = {}, {}, {}, set()
+    for b in blocks:
+        p = b.parameters
+        for tag,group in [('hoop',chains),('dipper',ribs),('sling',slings)]:
+            if tag in p:
+                group.setdefault(p[tag],[]).append(b.mesh)
+        if 'bridle' in p:
+            bridles.add(p['bridle'])
+    assert (len(chains),len(ribs),len(slings),len(bridles))==(50,60,4,32)
+    for tag,chain in chains.items():
+        assert len(chain)==(32 if tag[0]=='crown' else 20)
+        assert all(m.is_volume for m in chain) and bonded(chain+[chain[0]])
+        for i in range(len(chain)):
+            assert not bonded([chain[i-2],chain[i]])
+    for group in (ribs,slings):
+        for chain in group.values():
+            assert len(chain)>1 and all(m.is_volume for m in chain)
+    local = [b for b in blocks if b.mesh.bounds[0,1]<24.5 and b.mesh.bounds[1,0]>8]
+    tri = np.concatenate([b.mesh.triangles for b in local])
+    assert not list(faults(tri))
+    for tag in ['tower',('road',1),('deck',39,0),('loft',69,0),('rest',1,1),('rest',-1,2)]:
+        damaged = np.concatenate([b.mesh.triangles for b in local if b.parameters.get('wax')!=tag])
+        assert next(faults(damaged),None),tag
+    for s in (-1,1):
+        for j in range(3):
+            for i in range(15):
+                x,z,y = 42.16+6*j+.32*i,Z+12*s,F+3*j+.2*(i+1)
+                near = [b for b in local if b.parameters.get('wax')==('step',s,j,i)]
+                tread = np.concatenate([b.mesh.triangles for b in near])
+                sample = [(x,z,y)]
+                assert not list(blocked(tread,sample))
+                assert list(blocked(tread[tread[:,:,1].max(1)<y-.01],sample))
+                wall = box(extents=(.2,.4,.2)).apply_translation([x,y+1,z])
+                assert list(blocked(np.concatenate([tread,wall.triangles]),sample))
+
+
+def test_carriere_damage():
+    from core.architecture.carriere import extend, faults, STATIONS, F, Z
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'carriere':True}))
+    c.west(); extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    wheels, beds, ribs = {}, {}, {}
+    local = []
+    for b in blocks:
+        for key,group in [('wheel',wheels),('quarry',beds),('groin',ribs)]:
+            if key in b.parameters:
+                group.setdefault(b.parameters[key],[]).append(b.mesh)
+        if b.mesh.bounds[1,0]>8 and b.mesh.bounds[0,1]<16:
+            local.append(b)
+    assert len(ribs)==24 and len(wheels)==4
+    for ring in wheels.values():
+        assert len(ring)==16 and bonded(ring+[ring[0]])
+        for i in range(16):
+            assert not bonded([ring[i-2],ring[i]])
+        assert np.isclose(min(m.bounds[0,1] for m in ring),22.68)
+    for s in (-1,1):
+        rails = [m for x in STATIONS[:-1] for m in beds['rail',x,s]]
+        spans = sorted((m.bounds[0,0],m.bounds[1,0]) for m in rails if np.isclose(m.bounds[1,1],22.68))
+        def continuous(parts):
+            return np.allclose([12]+[b for a,b in parts],[a for a,b in parts]+[96])
+        assert continuous(spans)
+        for i in range(len(spans)):
+            assert not continuous(spans[:i]+spans[i+1:])
+    def road(missing=None):
+        return np.concatenate([b.mesh.triangles for b in local if b.parameters.get('quarry','')!=missing])
+    assert not list(faults(road()))
+    for key in ['tower',('road',1),('deck',48,0),('lip',60),('rest',90),('bench',72,-1)]:
+        assert next(faults(road(key)),None),key
+    for x in range(60,96,6):
+        for i in range(10):
+            q,y = x+1.18+.36*i,F-(x-60)/3-.2*(i+1)
+            tri = np.concatenate([m.triangles for m in beds['step',x,i]])
+            sample = [(q,Z,y)]
+            assert not list(blocked(tri,sample))
+            assert list(blocked(tri[tri[:,:,1].max(1)<y-.01],sample))
+            wall = box(extents=(.2,.5,.2)).apply_translation([q,y+1,Z])
+            assert list(blocked(np.concatenate([tri,wall.triangles]),sample))

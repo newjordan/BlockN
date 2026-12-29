@@ -21,6 +21,7 @@ from .multure import multure
 from .marstall import marstall
 from .backburg import backburg
 from .felsenwerk import felsenwerk
+from .flutburg import flutburg
 from .historic import Voids
 from .schema import BuildRequest
 
@@ -98,6 +99,7 @@ def build_document():
     marstall(c)
     backburg(c)
     felsenwerk(c)
+    flutburg(c)
     return c.document({'typology': 'concentric citadel', 'wards': WARDS, 'keep': keep})
 
 
