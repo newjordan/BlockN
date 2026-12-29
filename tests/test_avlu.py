@@ -378,3 +378,63 @@ def test_fener():
     for x,z,y in list(route())[::5]:
         p = np.array([x,y+1,Z+z])
         assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_boyahane():
+    import numpy as np
+    from core.architecture.boyahane import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'boyahane':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'boyahane' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('boyahane.')]
+    assert len(keys)==116
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag,n in dict(chain=792,bar=72,silk=3456,rim=384,liquor=216,merlon=96).items():
+        parts = [p for p in critical if p.parameters.get('boyahane')==tag]
+        assert len(parts)==n
+        assert not intact([q if q is not parts[-1] else parts[0] for q in critical])
+    for tag in {p.parameters['boyahane'] for p in critical if 'boyahane' in p.parameters}:
+        p = next(q for q in critical if q.parameters.get('boyahane')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('apron','floor','rise','bed','fort'):
+        assert list(faults(boxes[[p.parameters.get('boyahane')!=tag for p in ps]]))
+    for x,z,y in list(route())[::19]:
+        p = np.array([x,y+1,Z+z])
+        assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_tuzla():
+    import numpy as np
+    from core.architecture.tuzla import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'tuzla':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'tuzla' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('tuzla.')]
+    assert len(keys)==60
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag,n in dict(chain=80,gate=64,brine=672,salt=192,merlon=96,beam=20).items():
+        parts = [p for p in critical if p.parameters.get('tuzla')==tag]
+        assert len(parts)==n
+        assert not intact([q if q is not parts[-1] else parts[0] for q in critical])
+    for tag in {p.parameters['tuzla'] for p in critical if 'tuzla' in p.parameters}:
+        p = next(q for q in critical if q.parameters.get('tuzla')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('entry','floor','rise','bed','pier','quay'):
+        assert list(faults(boxes[[p.parameters.get('tuzla')!=tag for p in ps]]))
+    for x,z,y in list(route())[::19]:
+        p = np.array([x,y+1,Z+z])
+        assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))

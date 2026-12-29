@@ -142,3 +142,25 @@ def test_hirsch():
         bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
                    b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
         assert lane in hirsch.faults(b for b in boxes if b is not bed)
+
+
+def test_falkenhof():
+    from core.architecture import falkenhof
+    parts = build_document(BuildRequest(product=SWABIA, seed=41, detail='concept')).placements
+    fabric = [p for p in parts if 'falcon' in p.parameters or
+              p.parameters.get('keystone') and str(p.parameters['opening_id']).startswith('mews.')]
+    assert len(fabric) == 474 and falkenhof.intact(fabric)
+    for lost in fabric:
+        assert not falkenhof.intact(p for p in fabric if p is not lost)
+    boxes = [Bounds.of(p) for p in parts if p.position[0]>407]
+    from core.architecture.members import oversized
+    assert not oversized([p for p in parts if p.position[0]>408], {"crag"})
+    assert sum(b.low[0]>=408 for b in boxes)>10000
+    errors = list(falkenhof.faults(boxes))
+    assert not errors, [(e,[b for b in boxes if b.intersects(e)][:2]) for e in errors[:4]]
+    for lane in list(falkenhof.routes())[::4]:
+        assert lane in falkenhof.faults(boxes+[lane])
+    for lane in list(falkenhof.routes())[::10]:
+        bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
+                   b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
+        assert lane in falkenhof.faults(b for b in boxes if b is not bed)

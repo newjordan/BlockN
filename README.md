@@ -6,7 +6,7 @@ It carries the full generator: every period architect shown below, the settlemen
 <!-- MONUMENTS:START -->
 ## Monumental Stone & Timber Collection
 
-BlockN's continuous stone and timber architecture expansion now ships **`1394` architecture modules**, **`607` indexed timber monument streams**, and **`200` watertight world landmark monuments** across five dedicated monumental registries (European & Crusader citadels, Gothic & Renaissance cathedrals, Japanese `kigumi` masterworks, world stone wonders, and global heavy carpentry). [Full collection index, usage, and showcase plates](docs/MONUMENTS.md).
+BlockN's continuous stone and timber architecture expansion now ships **`1505` architecture modules**, **`699` indexed timber monument streams**, and **`200` watertight world landmark monuments** across five dedicated monumental registries (European & Crusader citadels, Gothic & Renaissance cathedrals, Japanese `kigumi` masterworks, world stone wonders, and global heavy carpentry). [Full collection index, usage, and showcase plates](docs/MONUMENTS.md).
 
 [![Gothic Cathedral Lucerna Crossing Lantern](docs/monuments/lucerna-crossing-lantern.jpg)](docs/MONUMENTS.md)
 [![Château de Chambord Double-Helix Keep](docs/monuments/neon-chambord-helix.jpg)](docs/MONUMENTS.md)
@@ -16,7 +16,7 @@ BlockN's continuous stone and timber architecture expansion now ships **`1394` a
 ```python
 from core.architecture.timber_monuments import STREAMS, builder
 from core.architecture.neon_stone_monuments import builder as world_stone_builder
-members = builder("punakha")()                # 607 timber streams available
+members = builder("punakha")()                # 699 timber streams available
 sophia = world_stone_builder("hagia_sophia")() # 200 world landmarks across 5 registries
 ```
 <!-- MONUMENTS:END -->

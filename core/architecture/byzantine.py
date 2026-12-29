@@ -55,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
-         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos"),
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos", "gnapheion"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -216,6 +216,13 @@ class Church(Coursed):
         if docks:
             from .naustathmos import naustathmos
             naustathmos(self)
+        wool = self.request.parameters.get('gnapheion', False)
+        if not isinstance(wool, bool) or (wool and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music, docks)))):
+            raise ValueError('gnapheion requires a free triconch forecourt')
+        if wool:
+            from .gnapheion import gnapheion
+            gnapheion(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -982,6 +989,11 @@ def rule_checks(document, form):
             from .naustathmos import intact
             yield ('naustathmos', intact(placements), 'Shipyard and exchange complete.',
                    'Broken dock, crossing or exchange.', [])
+
+        if document.request.parameters.get('gnapheion'):
+            from .gnapheion import intact
+            yield ('gnapheion', intact(placements), 'Fullery and exchange complete.',
+                   'Broken mill, crossing or exchange.', [])
 
         if document.request.parameters.get('halyke'):
             from .halyke import intact

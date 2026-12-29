@@ -46,7 +46,9 @@ def chapel(c, bay, x, z, angle, width):
         place(extrude_profile(profile,t), 'key' if j-i == 2 else 'wedge')
 
     if c.claritas and bay == c.apse_sides//2:
-        if c.feretory:
+        if c.mortuaire:
+            from .mortuaire import extend
+        elif c.feretory:
             from .feretory import extend
         else:
             from .claritas import extend

@@ -245,7 +245,7 @@ def test_zeughaus_damage():
     doc = build_document(BuildRequest(product=EIFEL,seed=41))
     site = [p for p in doc.placements if p.position[0]>171]
     stones = [p for p in site if mark(p)]
-    assert len(site)>10000 and len(stones)==1205 and intact(stones)
+    assert len(site)>10000 and len(stones)==1206 and intact(stones)
     for lost in stones:
         assert not intact(p for p in stones if p is not lost)
     blocks = compile_document(replace(doc,placements=site)).scene.blocks
@@ -258,4 +258,33 @@ def test_zeughaus_damage():
     ids = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
     for tag in [('step',s,i) for s in (-1,1) for i in (0,19,39)]:
         index = next(i for i,b in enumerate(blocks) if b.parameters.get('proof')==tag)
+        assert next(blocked(tri[ids!=index],points),None),tag
+
+
+def test_thalermill_damage():
+    from dataclasses import replace
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.thalermill import route, mark, intact
+    from core.architecture.stone_routes import blocked
+    from core.architecture import zeughaus
+
+    doc = build_document(BuildRequest(product=EIFEL,seed=41))
+    assert zeughaus.intact(doc.placements)
+    site = [p for p in doc.placements if p.position[0]>236]
+    stones = [p for p in site if mark(p)]
+    assert len(site)>10000 and len(stones)==2922 and intact(stones)
+    for lost in stones:
+        assert not intact(p for p in stones if p is not lost)
+    blocks = compile_document(replace(doc,placements=site)).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    points = list(route())
+    assert not list(blocked(tri,points))
+    for x,z,y in points[::20]:
+        plug = box(extents=[.2,.2,.2]).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate((tri,plug.triangles)),[(x,z,y)]))
+    ids = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag in [('step',s,i) for s in range(3) for i in (0,9,19)]:
+        index = next(i for i,b in enumerate(blocks) if b.parameters.get('mill')==tag)
         assert next(blocked(tri[ids!=index],points),None),tag

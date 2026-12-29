@@ -429,3 +429,110 @@ def test_synod():
     for x,t,y in list(route())[::31]:
         wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,c.cross+t])
         assert next(faults(np.concatenate([tri,wall.triangles])),None)
+
+
+def test_loge():
+    from core.architecture.loge import extend, faults, route, Z
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'loge':True}))
+    c.west(); extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings, ribs, marks = {}, {}, set()
+    for b in blocks:
+        for key in ('viaduct','wheel'):
+            if key in b.parameters:
+                rings.setdefault((key,b.parameters[key][:-1]),[]).append(b.mesh)
+        if 'carving' in b.parameters:
+            ribs.setdefault(b.parameters['carving'],[]).append(b.mesh)
+        if 'scribe' in b.parameters:
+            marks.add(b.parameters['scribe'])
+    assert (len(rings),len(ribs),len(marks))==(20,30,22)
+    assert all(len(r)>1 and all(m.is_volume for m in r) for r in ribs.values())
+    for (kind,_),chain in rings.items():
+        loop = kind=='wheel'
+        assert len(chain)==(48 if loop else 47) and all(m.is_volume for m in chain)
+        assert bonded(chain+chain[:int(loop)])
+        for i in range(0 if loop else 1,len(chain) if loop else len(chain)-1):
+            broken = chain[:i]+chain[i+1:]
+            assert not bonded(broken+broken[:int(loop)])
+    local = [b for b in blocks if b.mesh.bounds[0,1]<15.5 and b.mesh.bounds[1,0]>8]
+    tri = np.concatenate([b.mesh.triangles for b in local])
+    assert not list(faults(tri))
+    for tag in [('road',i) for i in range(4)]+[('step',i) for i in (0,32,64)]+['yard','plaster','tower','head','bottom']:
+        damaged = np.concatenate([b.mesh.triangles for b in local if b.parameters.get('loge')!=tag])
+        assert next(faults(damaged),None),tag
+    for x,t,y in list(route())[::29]:
+        wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,Z+t])
+        assert next(faults(np.concatenate([tri,wall.triangles])),None)
+
+
+def test_mortuaire():
+    from core.architecture.mortuaire import faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'mortuaire':True}))
+    c.foundation(); c.apse()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings,orders,seals = {},{},set()
+    for b in blocks:
+        for name,group in [('stone_ring',rings),('crossing',orders)]:
+            if name in b.parameters:
+                group.setdefault(b.parameters[name][:-1],[]).append(b.mesh)
+        if 'seal' in b.parameters:
+            seals.add(b.parameters['seal'])
+    assert (len(rings),len(orders),len(seals)) == (73,12,576)
+    for loop,chains in [(True,rings),(False,orders)]:
+        for chain in chains.values():
+            assert all(m.is_volume for m in chain) and bonded(chain+chain[:int(loop)])
+            for i in range(int(not loop),len(chain)-int(not loop)):
+                left,right = chain[i-1],chain[(i+1)%len(chain)]
+                assert not bonded([left,right])
+    local = [b for b in blocks if b.mesh.bounds[1,2]>32 and b.mesh.bounds[0,1]<2.5]
+    tri = np.concatenate([b.mesh.triangles for b in local])
+    assert not list(faults(tri))
+    for tag in [('road',j) for j in range(3)]+[('step',j,i) for j in range(3) for i in (0,5,9)]:
+        damaged = np.concatenate([b.mesh.triangles for b in local if b.parameters.get('mortuaire')!=tag])
+        assert next(faults(damaged),None),tag
+    for x,z,y in list(route())[::47]:
+        wall = box(extents=(.25,.4,.25)).apply_translation([x,y-4.55,z])
+        assert next(faults(np.concatenate([tri,wall.triangles])),None)
+
+
+def test_pontcharite_damage():
+    from core.architecture.pontcharite import extend, faults, route, Z
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'pontcharite':True}))
+    c.west(); extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    orders, ribs, cells, pillows = {}, {}, set(), set()
+    for b in blocks:
+        p = b.parameters
+        if 'stream' in p:
+            orders.setdefault(p['stream'][:-1],[]).append(b.mesh)
+        if 'hospital' in p:
+            ribs.setdefault(p['hospital'],[]).append(b.mesh)
+        if 'cell' in p:
+            cells.add(p['cell'])
+        if p.get('charite')=='pillow':
+            pillows.add(tuple(b.mesh.bounds.mean(0)))
+    assert (len(orders),len(ribs),len(cells),len(pillows))==(80,24,12,76)
+    assert all(len(r)>1 and all(m.is_volume for m in r) for r in ribs.values())
+    for chain in orders.values():
+        assert len(chain)==63 and all(m.is_volume for m in chain) and bonded(chain)
+        for i in range(1,62):
+            assert not bonded([chain[i-1],chain[i+1]])
+    local = [b for b in blocks if b.mesh.bounds[0,1]<15.5 and b.mesh.bounds[1,0]>8]
+    tri = np.concatenate([b.mesh.triangles for b in local])
+    assert not list(faults(tri))
+    tags = ['deck','landing','terrace','porch','tower'] + [('road',i) for i in range(3)]
+    tags += [('ward',s,x) for s in (-1,1) for x in range(42,90,12)]
+    for tag in tags:
+        damaged = np.concatenate([b.mesh.triangles for b in local if b.parameters.get('charite')!=tag])
+        assert next(faults(damaged),None),tag
+    for x,t,y in list(route())[::32]:
+        wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,Z+t])
+        assert next(faults(np.concatenate([tri,wall.triangles])),None)
+    from core.architecture.stone_routes import blocked
+    steps = [b for b in local if b.parameters.get('charite') in [('rise',i) for i in range(60)]]
+    for i in range(60):
+        damaged = np.concatenate([b.mesh.triangles for b in steps if b.parameters['charite']!=('rise',i)])
+        assert list(blocked(damaged,[(42.2+.4*i,Z,13.25-.2*i)]))

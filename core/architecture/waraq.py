@@ -36,7 +36,14 @@ def compose(m):
     for i in range(19):
         lay('mill_foundation', X+14,-6.48,6+2*i,38,6.08,.72)
     for x in (-4.5,32.5):
-        lay('curtain', X+x,0,25,1,6,36)
+        if x>0 and m.request.parameters.get('xativa'):
+            from .xativa import crossing
+            lay('curtain', X+x,0,14.5,1,6,15)
+            lay('curtain', X+x,0,34.5,1,6,17)
+            lay('lintel', X+x,4,24,1,2,4)
+            crossing(m,lay,f,z)
+        else:
+            lay('curtain', X+x,0,25,1,6,36)
         for i in range(18):
             lay('merlon', X+x,6,7.5+2*i,1,.9,1)
     lay('curtain', X+14,0,42.5,36,6,1)
@@ -147,9 +154,9 @@ def lanes():
         yield .02-r,r-.02,y,a,b,.2
 
 
-def faults(m,boxes):
+def faults(m,boxes,routes=lanes):
     lo,hi = np.asarray(boxes).transpose(1,0,2)-[X,m.y_f,origin(m)]
-    for a,b,y,c,d,h in lanes():
+    for a,b,y,c,d,h in routes():
         lane = Bounds((a,y,c),(b,y+h,d))
         ids = np.where(((lo<lane.high)&(hi>np.array(lane.low)-1e-5)).all(1))[0]
         near = [Bounds(lo[i],hi[i]) for i in ids]

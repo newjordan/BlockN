@@ -257,3 +257,49 @@ def test_undine_damage():
         foot = paths[i]
         assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
                           or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_bergkristall_damage():
+    from core.architecture.bergkristall import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if p.position[2]>252]
+    tags = {'orange','crystal_shell','loge','dripstone','split_rise'}
+    keys = [p for p in fabric if p.parameters.get('crystal') and p.parameters.get('keystone')]
+    assert len(keys)==162 and len(fabric)>10000
+    relevant = keys+[p for p in fabric if p.parameters.keys() & tags]
+    assert intact(relevant)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>247 and p.position[1]>14]
+    paths = list(route())
+    assert len(paths)==232 and clear(boxes)
+    singles = keys+[p for p in relevant if 'crystal_shell' in p.parameters or 'dripstone' in p.parameters]
+    for lost in singles:
+        assert not intact(p for p in relevant if p is not lost)
+    for tag in ('split_rise','loge','orange'):
+        value = next(p.parameters[tag] for p in relevant if tag in p.parameters)
+        assert not intact(p for p in relevant if p.parameters.get(tag)!=value)
+    for i in (0,1,3,43,46,107,108,110,151,174,211,216,217,220,223,224,225,227,231):
+        assert not clear(boxes+[paths[i]])
+    for i in (1,43,107,110,151,211,217,224,231):
+        foot = paths[i]
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_minnesang_damage():
+    from core.architecture.minnesang import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if p.position[2]>296]
+    tags = {'song_shell','song_step','chorister','song_pipe'}
+    keys = [p for p in fabric if p.parameters.get('minnesang') and p.parameters.get('keystone')]
+    assert len(keys)==206 and len(fabric)>10000
+    relevant = keys+[p for p in fabric if p.parameters.keys() & tags]
+    assert intact(relevant)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>292]
+    paths = list(route())
+    assert len(paths)==95 and clear(boxes)
+    for lost in relevant:
+        assert not intact(p for p in relevant if p is not lost)
+    for foot in paths[::6]:
+        assert not clear(boxes+[foot])
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])

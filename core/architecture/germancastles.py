@@ -276,6 +276,9 @@ def rule_checks(document, _form):
         from . import schildrad
         from . import lazarett
         from . import hirsch
+        from . import falkenhof
+        yield ("falkenhof", falkenhof.intact(document.placements), "Falcon court complete.",
+               "Missing mews arch, stair, nest component or court boss.", [])
         yield ("hirsch", hirsch.intact(document.placements), "Hunt lodge complete.",
                "Lost hunt arch, drawspan, rack, corbel nose or kennel step.", [])
         yield ("lazarett", lazarett.intact(document.placements), "Recovery wards complete.",
@@ -313,6 +316,12 @@ def rule_checks(document, _form):
         from . import melusine
         from . import echo
         from . import undine
+        from . import bergkristall
+        from . import minnesang
+        yield ("minnesang", minnesang.intact(document.placements), "Choir palace complete.",
+               "Lost crossing or hall key, canopy, stair, stall or pipe.", [])
+        yield ("bergkristall", bergkristall.intact(document.placements), "Opera garden complete.",
+               "Missing garden key, shell, fruit, pendant, bench or stair.", [])
         yield ("undine", undine.intact(document.placements), "Thermal suites complete.",
                "Missing bath arcade, font, weir, tread or vault stone.", [])
         yield ("echo", echo.intact(document.placements), "Music palace complete.",
@@ -348,6 +357,9 @@ def rule_checks(document, _form):
         from . import weinhaus
         from . import federspiel
         from . import schatz
+        from . import thalermill
+        yield ("thaler", thalermill.intact(document.placements), "Coin works complete.",
+               "Lost mint arch, stair, flue or screw assembly.", [])
         from . import zeughaus
         yield ("zeughaus", zeughaus.intact(document.placements), "Proof hall and mail complete.",
                "Lost armoury key, tread, wheel, hanging mail or target.", [])
