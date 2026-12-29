@@ -271,6 +271,8 @@ def compose(c):
     garden(c,X,Y,Z)
     from .echo import music
     music(c,X,Y,Z)
+    from .undine import baths
+    baths(c,X,Y,Z)
     from .belvedere import stair_tower
     stair_tower(c,X,Y,Z)
     if c.line('roofline')=='dormered-ridge':

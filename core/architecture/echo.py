@@ -133,7 +133,7 @@ def route():
     yield lane(-.5,.5,157,189,14.85)
 
 
-def clear(boxes):
+def clear(boxes, paths=None):
     from collections import defaultdict
     from math import floor
 
@@ -147,7 +147,7 @@ def clear(boxes):
         if b.high[2]>148 and b.high[1]>26 and b.low[1]<42:
             for cell in cells(b):
                 grid[cell].append(b)
-    for f in route():
+    for f in route() if paths is None else paths:
         near = [b for cell in cells(f) for b in grid[cell] if b.overlap(f,1)>0 or abs(b.high[1]-f.low[1])<1e-5]
         if any(f.intersects(b) for b in near) or not paved_below(f,near):
             return False

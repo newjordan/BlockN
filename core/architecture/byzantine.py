@@ -55,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
-         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke"),
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -202,6 +202,20 @@ class Church(Coursed):
         if salt:
             from .halyke import halyke
             halyke(self)
+        music = self.request.parameters.get('hydraulis', False)
+        if not isinstance(music, bool) or (music and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt)))):
+            raise ValueError('hydraulis requires a free triconch forecourt')
+        if music:
+            from .hydraulis import hydraulis
+            hydraulis(self)
+        docks = self.request.parameters.get('naustathmos', False)
+        if not isinstance(docks, bool) or (docks and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music)))):
+            raise ValueError('naustathmos requires a free triconch forecourt')
+        if docks:
+            from .naustathmos import naustathmos
+            naustathmos(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -958,6 +972,16 @@ def rule_checks(document, form):
         ok = ok and choir_clear(c, [(_lo(p), _hi(p)) for p in placements])
         yield ('lateral_choirs', ok, 'Both semi-domes close over a clear cross aisle.',
                'Broken choir masonry or blocked passage or light.', [p.id for p in shells] * (not ok))
+
+        if document.request.parameters.get('hydraulis'):
+            from .hydraulis import intact
+            yield ('hydraulis', intact(placements), 'Siphon and organ ranks complete.',
+                   'Broken water organ, bridge or exedra.', [])
+
+        if document.request.parameters.get('naustathmos'):
+            from .naustathmos import intact
+            yield ('naustathmos', intact(placements), 'Shipyard and exchange complete.',
+                   'Broken dock, crossing or exchange.', [])
 
         if document.request.parameters.get('halyke'):
             from .halyke import intact

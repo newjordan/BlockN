@@ -56,7 +56,7 @@ FORMS = {form.name: form for form in (
          (30, 46, 40), ("quarter", "revak", "imperial"),
          frozenset({"great_arch", "dome", "minaret_wall", "mihrab"}),
          {"bays": 12, "levels": 2},
-         parameters=("ipek", "rasat", "sirat", "tersane", "cark", "kagit", "kemer", "karavan", "pearl", "imaret", "kiln", "hammam", "muezzin"), rules={"bays": [8, 24], "bays_step": 2, "bays_meaning": "even count of arched lights in the great drum",
+         parameters=("fener", "karhane", "ipek", "rasat", "sirat", "tersane", "cark", "kagit", "kemer", "karavan", "pearl", "imaret", "kiln", "hammam", "muezzin"), rules={"bays": [8, 24], "bays_step": 2, "bays_meaning": "even count of arched lights in the great drum",
                 "levels": [1, 3], "levels_meaning": "serefe, the ringed balconies, on each minaret",
                 "width": [16, 52], "height": [30, 72], "depth": [20, 72],
                 "period": "Classical Ottoman, 16th to 17th centuries",
@@ -134,7 +134,7 @@ class Mosque(Coursed):
         self.minarets()
         if any(self.request.parameters.get(k) for k in ('kagit','cark','tersane')):
             if not (self.sails and self.d == 72 and self.w == 42) or any(
-                    self.request.parameters.get(k) for k in ('ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln')):
+                    self.request.parameters.get(k) for k in ('karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln')):
                 raise ValueError('kagit requires a vacant imperial 42 x 72 precinct')
             if self.request.parameters.get('tersane') and self.request.parameters.get('cark'):
                 raise ValueError('tersane and cark share the east leat')
@@ -146,6 +146,18 @@ class Mosque(Coursed):
             if self.request.parameters.get('cark'):
                 from .cark import cascade
                 cascade(self)
+        if self.request.parameters.get('fener'):
+            if not (self.sails and self.d == 72 and self.w == 42) or any(
+                    self.request.parameters.get(k) for k in ('karhane','ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln','kagit','cark','tersane')):
+                raise ValueError('fener needs the vacant imperial east bank')
+            from .fener import lighthouse
+            lighthouse(self)
+        if self.request.parameters.get('karhane'):
+            if not (self.sails and self.d == 72 and self.w == 42) or any(
+                    self.request.parameters.get(k) for k in ('ipek','rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln')):
+                raise ValueError('karhane needs the vacant imperial east bank')
+            from .karhane import icehouse
+            icehouse(self)
         if self.request.parameters.get('ipek'):
             if not (self.sails and self.d == 72 and self.w == 42) or any(
                     self.request.parameters.get(k) for k in ('rasat','sirat','kemer','pearl','imaret','karavan','hammam','kiln')):
@@ -337,7 +349,7 @@ class Mosque(Coursed):
             else:
                 if axis == 'z' and cross > 0 and (any(self.request.parameters.get(k) for k in ('kagit','cark','tersane'))):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'paper.gate', role='door_arch')
-                if axis == 'z' and cross > 0 and (self.request.parameters.get('ipek') or self.request.parameters.get('sirat') or self.request.parameters.get('rasat')):
+                if axis == 'z' and cross > 0 and (self.request.parameters.get('fener') or self.request.parameters.get('karhane') or self.request.parameters.get('ipek') or self.request.parameters.get('sirat') or self.request.parameters.get('rasat')):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'sirat.gate', role='door_arch')
                 if axis == 'z' and cross > 0 and self.request.parameters.get('kemer'):
                     voids.arch(-23.4, 1.25, self.y_f, 3, .32, 'kemer.gate', role='door_arch')
@@ -625,6 +637,12 @@ def rule_checks(document, form):
     if any(document.request.parameters.get(k) for k in ('kagit','cark','tersane')):
         from .kagit import intact as paper_intact
         yield ('kagit', paper_intact(placements), 'Paper mill and drying courts', 'Broken paper works', [])
+    if document.request.parameters.get('fener'):
+        from .fener import intact as light_intact
+        yield ('fener', light_intact(placements), 'Harbour light', 'Interrupted drive or ascent', [])
+    if document.request.parameters.get('karhane'):
+        from .karhane import intact as ice_intact
+        yield ('karhane', ice_intact(placements), 'Ice wells', 'Broken ice chain', [])
     if document.request.parameters.get('ipek'):
         from .ipek import intact as silk_intact
         yield ('ipek', silk_intact(placements), 'Silk galleries', 'Broken dye court', [])
@@ -722,6 +740,8 @@ def rule_checks(document, form):
     base_y = 14 if (document.request.parameters.get("kemer") or document.request.parameters.get("sirat")) else 0
     if document.request.parameters.get("tersane"):
         base_y = 4.6
+    if document.request.parameters.get("karhane"):
+        base_y = 12.5
     for host, stones in spots.items():
         r_lo = max(float(_hi(p)[0]) - float(_lo(p)[0]) for p in stones if float(_lo(p)[1]) < base_y + 2.0)
         r_hi = max(float(_hi(p)[0]) - float(_lo(p)[0]) for p in stones if float(_hi(p)[1]) > base_y + (apex-base_y) * .75)
@@ -809,6 +829,8 @@ def avlu_clear(m, boxes):
         bounds = bounds - (0,14,0)
     if m.request.parameters.get("tersane"):
         bounds = bounds - (0,4.6,0)
+    if m.request.parameters.get("karhane"):
+        bounds = bounds - (0,12.5,0)
     def free(x0, x1, z0, z1):
         return not np.any(np.all((bounds[:,0] < [x1,2.25,z1]) & (bounds[:,1] > [x0,.14,z0]), axis=1))
     return (free(-.65,.65,m.z0-2,m.z0+10) and free(-.65,.65,m.zc-7,m.z_n)

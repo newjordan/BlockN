@@ -232,3 +232,28 @@ def test_echo_damage():
         foot = paths[i]
         assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
                           or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])
+
+
+def test_undine_damage():
+    from core.architecture.undine import intact, clear, route
+    parts = build_document(BuildRequest(product=BAVARIA, seed=41)).placements
+    fabric = [p for p in parts if p.position[2]>191.4]
+    tags = {'font_stone','royal_step','weir','pool_rise','bath_vault'}
+    keys = [p for p in fabric if p.parameters.get('undine') and p.parameters.get('keystone')]
+    assert len(keys)==377 and len(fabric)>10000
+    relevant = keys+[p for p in fabric if p.parameters.keys() & tags]
+    assert intact(relevant)
+    boxes = [Bounds.of(p) for p in parts if p.position[2]>187 and p.position[1]>25]
+    paths = list(route())
+    assert len(paths)==173 and clear(boxes)
+    for lost in keys:
+        assert not intact(p for p in relevant if p is not lost)
+    for tag in tags:
+        value = next(p.parameters[tag] for p in relevant if tag in p.parameters)
+        assert not intact(p for p in relevant if p.parameters.get(tag)!=value)
+    for i in (0,3,38,39,74,75,76,78,79,81,84,86,109,145,161,167,170,172):
+        assert not clear(boxes+[paths[i]])
+    for i in (3,38,75,78,81,109,145,161,170,172):
+        foot = paths[i]
+        assert not clear([b for b in boxes if abs(b.high[1]-foot.low[1])>1e-5
+                          or b.overlap(foot,2)<.01 or b.overlap(foot,0)<.01])

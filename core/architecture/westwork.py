@@ -41,12 +41,17 @@ def tribunes(c):
             h = .1825*(i+1)
             c.ashlar('approach_step',(s*4.05,.45+h/2,z+8.18-.28*i),
                      (1.2,h,.28), tribune=(s,i))
+        if c.parousia:
+            continue
         c.ashlar('sill',(s*3.33,5.31,z+3.95),(.24,.96,4.7))
         c.ashlar('sill',(s*2.67,5.15,z+3.5),(.8,.64,2.6))
         for j in range(13):
             height = 1.45+.32*abs(j-6)
             c.stack_member('bell',s*2.67,5.47,z+2.36+.19*j,.17,.17,height,
                            'CYLINDER',sections=12,rank=(s,j))
+    if c.parousia:
+        from .parousia import screen
+        return screen(c)
     c.ashlar('sill',(0,5.15,z+6.08),(6.42,.64,.44))
     for i in range(7):
         x = (i-3)*.9

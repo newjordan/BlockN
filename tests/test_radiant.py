@@ -337,3 +337,95 @@ def test_lewis_setters_walk():
     for x,z,y in list(route())[::19]:
         wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,z])
         assert next(faults(np.concatenate([tri,wall.triangles])),None)
+
+
+def test_parousia():
+    from core.architecture.parousia import faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',variant='rayonnant',detail='concept',parameters={'parousia':True}))
+    c.foundation(); c.west()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    rings,braids = {},set()
+    for b in blocks:
+        if 'order_key' in b.parameters:
+            rings.setdefault(b.parameters['order_key'][:2],[]).append(b.mesh)
+        if 'braid' in b.parameters:
+            braids.add(b.parameters['braid'])
+            assert b.mesh.is_volume
+    assert len(braids)==160 and len(rings)==9
+    for ring in rings.values():
+        assert len(ring)==23 and all(m.is_volume for m in ring) and bonded(ring)
+        for i in range(1,22):
+            assert not bonded(ring[:i]+ring[i+1:])
+    local = [b for b in blocks if b.mesh.bounds[0,1]<15 and b.mesh.bounds[0,2]<c.front+10]
+    tri = np.concatenate([b.mesh.triangles for b in local])
+    assert not list(faults(tri,c.front))
+    for key,parts in [('turn',[-1,1]),('bridge',range(7)),('ascent',[(j,i) for j in range(2) for i in (0,9,19)])]:
+        for part in parts:
+            damaged = np.concatenate([b.mesh.triangles for b in local if b.parameters.get(key)!=part])
+            assert next(faults(damaged,c.front),None),(key,part)
+    for x,z,y in list(route(c.front))[::29]:
+        wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,z])
+        assert next(faults(np.concatenate([tri,wall.triangles]),c.front),None)
+
+
+def test_feretory():
+    from core.architecture.feretory import faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'feretory':True}))
+    c.foundation(); c.apse()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    orders, rings, pitches, ribs = {}, {}, {}, {}
+    for b in blocks:
+        for name,group in [('order',orders),('wheel_ring',rings),('pitch',pitches),('diagonal',ribs)]:
+            if name in b.parameters:
+                key = b.parameters[name]
+                group.setdefault(key if name=='diagonal' else key[:-1],[]).append(b.mesh)
+    assert (len(orders),len(rings),len(pitches),len(ribs))==(8,3,32,18)
+    for chain in [*orders.values(),*pitches.values(),*rings.values()]:
+        assert all(m.is_volume for m in chain) and bonded(chain)
+        for i in range(1,len(chain)-1):
+            assert not bonded(chain[:i]+chain[i+1:])
+    assert all(len(r)==24 and bonded(r+r[:1]) for r in rings.values())
+    assert all(len(r)>1 and all(m.is_volume for m in r) for r in ribs.values())
+    local = [b for b in blocks if b.mesh.bounds[1,2]>32 and b.mesh.bounds[0,1]<3]
+    tri = np.concatenate([b.mesh.triangles for b in local])
+    assert not list(faults(tri))
+    for s in (-1,1):
+        for kind,parts in [('span',range(4)),('step',(0,12,24))]:
+            for i in parts:
+                damaged = np.concatenate([b.mesh.triangles for b in local if b.parameters.get('feretory')!=(kind,s,i)])
+                assert next(faults(damaged),None),(kind,s,i)
+    for x,z,y in list(route())[::39]:
+        wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,z])
+        assert next(faults(np.concatenate([tri,wall.triangles])),None)
+
+
+def test_synod():
+    from core.architecture.synod import faults, route
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',parameters={'synod':True}))
+    c.foundation(); c.transept()
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    chains, ribs = {}, {}
+    for b in blocks:
+        if 'curia' in b.parameters:
+            chains.setdefault(b.parameters['curia'][:-1],[]).append(b.mesh)
+        if 'groin' in b.parameters:
+            ribs.setdefault(b.parameters['groin'],[]).append(b.mesh)
+    assert len(chains)==21 and len(ribs)==40
+    for key,chain in chains.items():
+        assert len(chain)==(55 if key[0]=='great' else 23)
+        assert bonded(chain) and all(m.is_volume for m in chain)
+        for i in range(1,len(chain)-1):
+            assert not bonded(chain[:i]+chain[i+1:])
+    assert all(len(r)>1 and all(m.is_volume for m in r) for r in ribs.values())
+    local = [b for b in blocks if b.mesh.bounds[1,0]>13 and b.mesh.bounds[0,1]<3]
+    tri = np.concatenate([b.mesh.triangles for b in local])
+    assert not list(faults(tri))
+    for tag in [('crossing',i) for i in range(5)]+[('stair',s,i) for s in (-1,1) for i in (0,14,29)]+['cells','pavement']:
+        damaged = np.concatenate([b.mesh.triangles for b in local if b.parameters.get('synod')!=tag])
+        assert next(faults(damaged),None),tag
+    for x,t,y in list(route())[::31]:
+        wall = box(extents=(.25,.4,.25)).apply_translation([x,y+1,c.cross+t])
+        assert next(faults(np.concatenate([tri,wall.triangles])),None)

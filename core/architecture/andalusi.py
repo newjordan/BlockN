@@ -58,7 +58,7 @@ FORMS = {form.name: form for form in (
          "Andalusi hypostyle mosque: two tiers of arches over a forest of columns, a court, a square minaret",
          (26, 40, 38), ("cordoba", "maqsura", "almanzor"),
          frozenset({"column_shaft", "arcade_arch", "beam", "minaret_wall", "mihrab"}),
-         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka"),
+         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka", "rukham", "rasad"),
          rules={"bays": [7, 19], "bays_step": 2, "bays_meaning": "odd number of naves across the prayer hall",
                 "levels": [4, 10], "levels_meaning": "bays each nave runs from the court to the qibla wall",
                 "width": [12, 64], "height": [26, 62], "depth": [20, 72],
@@ -152,6 +152,12 @@ class Mosque(Coursed):
         tank = self.request.parameters.get("aljibe")
         paper = self.request.parameters.get("waraq")
         mint = self.request.parameters.get("sikka")
+        mill = self.request.parameters.get("rukham")
+        sky = self.request.parameters.get("rasad")
+        if sky and (mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
+            raise ValueError("Rasad requires the east outlet")
+        if mill and (mint or paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
+            raise ValueError("Rukham requires the east outlet")
         if mint and (paper or tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
             raise ValueError("Sikka requires the east outlet")
         if paper and (tank or silk or azud or palace or self.request.parameters.get("dyeworks")):
@@ -164,14 +170,20 @@ class Mosque(Coursed):
             raise ValueError("Azud requires the east outlet")
         if palace and self.request.parameters.get("dyeworks"):
             raise ValueError("Mirage and Indigo occupy the same aqueduct outlet")
-        lift = mint or paper or tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
+        lift = sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
         if self.request.parameters.get("watercourt") or lift:
             from .watercourt import build_court
             build_court(self)
             if lift:
                 from .albolafia import build_noria
                 build_noria(self)
-                if mint:
+                if sky:
+                    from .rasad import compose
+                    compose(self)
+                elif mill:
+                    from .rukham import compose
+                    compose(self)
+                elif mint:
                     from .sikka import compose
                     compose(self)
                 elif paper:
@@ -611,15 +623,25 @@ def rule_checks(document, form):
     silk = document.request.parameters.get("harir")
     tank = document.request.parameters.get("aljibe")
     paper = document.request.parameters.get("waraq")
+    sky = document.request.parameters.get("rasad")
+    mill = document.request.parameters.get("rukham")
     mint = document.request.parameters.get("sikka")
     dye = document.request.parameters.get("dyeworks")
     palace = document.request.parameters.get("mirage")
-    lift = mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
+    lift = sky or mill or mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
     if lift:
         from .albolafia import RISE, intact, faults
         m = Mosque(document.request)
         m.plan()
         m.y_f += RISE
+        if sky:
+            from . import rasad
+            ok = rasad.intact(placements) and not any(rasad.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("rasad", ok, "Observatory connected.", "Lost instrument, shell, arch or passage.", [])
+        if mill:
+            from . import rukham
+            ok = rukham.intact(placements) and not any(rukham.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("rukham", ok, "Saw terraces connected.", "Lost transmission, dome, arch or passage.", [])
         if mint:
             from . import sikka
             ok = sikka.intact(placements) and not any(sikka.faults(m, [(_lo(p), _hi(p)) for p in placements]))

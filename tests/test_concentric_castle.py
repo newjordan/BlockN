@@ -315,3 +315,20 @@ def test_multure(parts):
         probes.extend((107,2+2*k,s*(14+7*k)) for k in range(3))
     for x,y,z in probes:
         assert list(faults(boxes+[Bounds((x,y,z-205),(x+.1,y+.1,z-204.9))]))
+
+
+def test_marstall(parts):
+    from core.architecture.marstall import keys, expected, faults, lanes
+    local = [p for p in parts if p.position[0]>119 and p.position[2]<-180]
+    boxes = list(map(Bounds.of,local))
+    assert len(local)>10000 and not (errors := list(faults(boxes))), errors[:3]
+    critical = [p for p in local if list(keys([p]))]
+    want = expected()
+    assert len(critical)==1240 and Counter(keys(critical))==want
+    for lost in critical:
+        assert Counter(keys(p for p in critical if p is not lost))!=want
+    for tag in ['span','turn','entry','exit','boxes','under']:
+        assert list(faults([b for p,b in zip(local,boxes) if p.parameters.get('ride_floor')!=tag]))
+    for lane in lanes():
+        mid = tuple((a+b)/2 for a,b in zip(lane.low,lane.high))
+        assert lane in list(faults(boxes+[Bounds(mid,tuple(x+.1 for x in mid))]))

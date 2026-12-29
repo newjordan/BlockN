@@ -275,6 +275,9 @@ def rule_checks(document, _form):
         from . import donner
         from . import schildrad
         from . import lazarett
+        from . import hirsch
+        yield ("hirsch", hirsch.intact(document.placements), "Hunt lodge complete.",
+               "Lost hunt arch, drawspan, rack, corbel nose or kennel step.", [])
         yield ("lazarett", lazarett.intact(document.placements), "Recovery wards complete.",
                "Lost ward arch, bridge key, ramp or bed.", [])
         yield ("schildrad", schildrad.intact(document.placements), "Harness hall complete.",
@@ -309,6 +312,9 @@ def rule_checks(document, _form):
         from . import kundry
         from . import melusine
         from . import echo
+        from . import undine
+        yield ("undine", undine.intact(document.placements), "Thermal suites complete.",
+               "Missing bath arcade, font, weir, tread or vault stone.", [])
         yield ("echo", echo.intact(document.placements), "Music palace complete.",
                "Missing music arcade, barrel, stair, resonator, dais or organ fabric.", [])
         yield ("melusine", melusine.intact(document.placements), "Terraces complete.",
@@ -341,6 +347,12 @@ def rule_checks(document, _form):
         from . import muenzhaus
         from . import weinhaus
         from . import federspiel
+        from . import schatz
+        from . import zeughaus
+        yield ("zeughaus", zeughaus.intact(document.placements), "Proof hall and mail complete.",
+               "Lost armoury key, tread, wheel, hanging mail or target.", [])
+        yield ("schatz", schatz.intact(document.placements), "Strongrooms and lift complete.",
+               "Lost treasury key, mullion, coffer lid, lift member or step.", [])
         yield ("federspiel", federspiel.intact(document.placements), "Hawking palace complete.",
                "Lost perch, lure, key, cap or tread.", [])
         yield ("weinhaus", weinhaus.intact(document.placements), "Cellar flights, arches, casks and sluices complete.",

@@ -325,3 +325,56 @@ def test_ipek():
     for x,z,y in list(route())[::21]:
         p = np.array([x,y+1,Z+z])
         assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_karhane():
+    import numpy as np
+    from core.architecture.karhane import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'karhane':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'karhane' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('karhane.')]
+    assert len(keys)==138
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('block','cap','liner','chute','runner','pool','floe','feed','spill','bed','water','outlet','tower'):
+        p = next(q for q in critical if q.parameters.get('karhane')==tag)
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('court','bridge','apron','stair','rise'):
+        assert list(faults(boxes[[p.parameters.get('karhane')!=tag for p in ps]]))
+    for x,z,y in list(route())[::21]:
+        p = np.array([x,y+13.5,Z+z])
+        assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_fener():
+    import numpy as np
+    from core.architecture.fener import faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'fener':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:12]
+    assert avlu_clear(m,boxes)
+    assert sum(p.position[0]>21 for p in ps)>10000
+    critical = [p for p in ps if 'fener' in p.parameters or p.parameters.get('keystone')]
+    assert intact(critical)
+    keys = [p for p in critical if p.parameters.get('keystone') and p.parameters['opening_id'].startswith('fener.')]
+    assert len(keys)==163
+    for p in keys:
+        assert not intact([q for q in critical if q is not p])
+    for tag in ('step','blade','spindle','table','deck','shell','hood','fort','fire','jet','drop','tail','bed','desk'):
+        parts = [q for q in critical if q.parameters.get('fener')==tag]
+        for p in parts if 'link' in parts[0].parameters else parts[:1]:
+            assert not intact([q for q in critical if q is not p])
+    for tag in ('quay','sill'):
+        assert list(faults(boxes[[p.parameters.get('fener')!=tag for p in ps]]))
+    for x,z,y in list(route())[::5]:
+        p = np.array([x,y+1,Z+z])
+        assert list(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
