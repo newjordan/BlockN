@@ -305,3 +305,75 @@ def test_sikka():
     for l,r,y,start,end,h in lanes():
         x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
         assert any(faults(m,boxes+[((x-.05,f,z-.05),(x+.05,f+.05,z+.05))]))
+
+
+def test_rukham():
+    from core.architecture.rukham import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'rukham': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000
+    load = [p for p in members if 'saw_id' in p.parameters or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('rukham.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==57
+    for key in keys+[next(p for p in load if p.parameters.get('part')==tag) for tag in
+                     ('float','felloe','spoke','saw_axle','crank','pitman','blade','bond','shell')]:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('threshold','forecourt','inlet_tile','race','rise','exchange','terrace'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,h in lanes() if tag!="terrace" or h>2))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='rukham' and not ok, tag
+        members.insert(i,p)
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        assert any(faults(m,boxes+[((x-.05,f,z-.05),(x+.05,f+.05,z+.05))]))
+
+
+def test_rasad():
+    from core.architecture.rasad import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'rasad': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000, [str(c)[:400] for c in result.quality.checks if c.status == "fail"]
+    load = [p for p in members if 'sky_id' in p.parameters or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('rasad.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==41
+    for key in keys+[next(p for p in load if p.parameters.get('part')==tag) for tag in
+                     ('shaft','vane','spoke','rim','sphere','boss','ecliptic','cap','tie','arm','scale')]:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('threshold','approach','inlet_tile','flume','stylobate'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,h in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='rasad' and not ok, tag
+        members.insert(i,p)
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        assert any(faults(m,boxes+[((x-.05,f,z-.05),(x+.05,f+.05,z+.05))]))

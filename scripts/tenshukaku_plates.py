@@ -16,7 +16,7 @@ COLORS = dict(ishi='877f72', sangi='b4a693', cellar='61584b', threshold='a3947c'
               kusabi='ffb440', shinbashira='d39353', board='c18a58', tread='ebb679', nuki='ab502c')
 
 
-def export(path, builder=members):
+def export(path, builder=members, *, emission=None):
     scene = trimesh.Scene()
     materials, instances = {}, {}
     for i, (role, mesh) in enumerate(builder()):
@@ -27,6 +27,8 @@ def export(path, builder=members):
         if color not in materials:
             materials[color] = trimesh.visual.material.PBRMaterial(
                 baseColorFactor=list(bytes.fromhex(color+'ff')), metallicFactor=0., roughnessFactor=.84)
+        if emission and role in emission:
+            materials[color].emissiveFactor = emission[role]
         mesh.visual = trimesh.visual.TextureVisuals(material=materials[color])
         name = f'{path.stem}.{role}.{i}'
         # Share identical stock in GLB without welding independent members.

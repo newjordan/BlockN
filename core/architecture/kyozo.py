@@ -103,6 +103,10 @@ def members(angle=0):
     yield from hall()
     yield from bearings()
     yield from rotor(angle)
+    yield from roof()
+
+
+def roof():
     yield from seated_roof(12,8,5,9.15,23,(9,10.8),9.12)
     # Exposed gable triangles and a tiled saddle above the hip break.
     for s in (-1,1):

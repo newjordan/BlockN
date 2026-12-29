@@ -1086,6 +1086,10 @@ def compose(c):
     vintage(c, X, Y, N, pitched_roof)
     from .federspiel import flight
     flight(c, X, Y, N, pitched_roof)
+    from .schatz import treasury
+    treasury(c, X, Y, N, pitched_roof)
+    from .zeughaus import armoury
+    armoury(c, X, Y, N, pitched_roof)
 
     # 10. REFLECT NORTH-POSITIVE PLAN INTO GLTF (-Z = NORTH, +X = EAST)
     # =========================================================================

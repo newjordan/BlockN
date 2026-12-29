@@ -698,3 +698,136 @@ def test_bourdon_pits_and_channel_damage():
                 assert len(ribs)>=24 and intact(ribs)
                 for k in range(1,len(ribs)-1):
                     assert not intact(ribs[:k]+ribs[k+1:])
+
+
+def test_peregrinus_procession_and_rib_damage():
+    from core.architecture.peregrinus import hospice, faults, site, grade
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'peregrinus':True}))
+    assert c.foundry and c.campanile
+    hospice(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('peregrinus') for b in blocks]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(c,tri))
+    assert tags.count('quilt')==30
+    spans = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    for tag,point in [('court',(1,-2,0)),('way',(3,-30,0)),('flags',(3,-66,0)),
+                      ('deck',(1,-57,7.2)),('chapel',(-9,-81,9))]:
+        assert list(faults(c,tri[np.array([t!=tag for t in tags])[spans]],[point]))
+    x,z = site(c)
+    for t in range(3,108,6):
+        point = (8,-t,grade(t))
+        p = np.array([x+8,c.b-2.52+.9+grade(t)+1,z-t])
+        obstacle = p+np.array([[-.3,0,-.3],[.3,0,-.3],[0,0,.3]])
+        assert list(faults(c,np.vstack((tri,[obstacle])),[point]))
+    near = (tri[:,:,0].min(1)<=x+9)&(tri[:,:,0].max(1)>=x+7)
+    strip,owners = tri[near],spans[near]
+    ribs = {}
+    for index,(tag,b) in enumerate(zip(tags,blocks)):
+        if tag=='ramp':
+            t = z-b.mesh.bounds[1,2]+.5
+            u = b.mesh.bounds[:,0].mean()-x
+            assert list(faults(c,strip[owners!=index],[(u,-t,grade(t))]))
+        if isinstance(tag,tuple):
+            ribs.setdefault(tag,[]).append(b.mesh.vertices)
+    assert len(ribs)==36
+    for chain in ribs.values():
+        def intact(parts):
+            return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(parts,parts[1:]))
+        assert len(chain)>=20 and intact(chain)
+        for k in range(1,len(chain)-1):
+            assert not intact(chain[:k]+chain[k+1:])
+
+
+def test_salvia_terraces_spring_descent_and_rib_damage():
+    from core.architecture.salvia import gardens, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'salvia':True}))
+    assert c.foundry and c.campanile
+    gardens(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('salvia') for b in blocks]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(c,tri))
+    assert tags.count('herb')==336 and tags.count('jar')==40
+    spans = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    for tag,point in [('walk',(10,-44,3)),('bridge',(5,-90,6)),('deck',(0,-110,6)),
+                      ('chapel',(0,-110,0)),('entry',(0,-1.8,0))]:
+        assert list(faults(c,tri[np.array([t!=tag for t in tags])[spans]],[point]))
+    x,z = site(c)
+    near = (tri[:,:,0].min(1)<=x+2)&(tri[:,:,0].max(1)>=x-2)
+    strip,owners = tri[near],spans[near]
+    ribs = {}
+    count = 0
+    for index,(tag,b) in enumerate(zip(tags,blocks)):
+        if tag in ('rise','descent'):
+            p = b.mesh.bounds.mean(0)
+            y = b.mesh.bounds[1,1]-c.b+1.62
+            point = (p[0]-x,p[2]-z,y)
+            if not list(faults(c,strip,[point])):
+                assert list(faults(c,strip[owners!=index],[point]))
+                p[1] = b.mesh.bounds[1,1]+1
+                obstacle = p+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+                assert list(faults(c,np.vstack((strip,[obstacle])),[point]))
+                count += 1
+        if isinstance(tag,tuple):
+            ribs.setdefault(tag,[]).append(b.mesh.vertices)
+    assert count>=60 and len(ribs)==48
+    for chain in ribs.values():
+        def intact(parts):
+            return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(parts,parts[1:]))
+        assert len(chain)>=20 and intact(chain)
+        for k in range(1,len(chain)-1):
+            assert not intact(chain[:k]+chain[k+1:])
+    print(count,'tread removals and obstructions')
+
+
+def test_bindery_press_yards_descent_and_rib_damage():
+    from core.architecture.bindery import bindery, faults, site
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'bindery':True}))
+    assert c.foundry and c.campanile
+    bindery(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('bindery') for b in blocks]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    assert not list(faults(c,tri))
+    assert tags.count('skin')==48 and tags.count('folio')==48
+    assert tags.count('leaf')==18
+    spans = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    for tag,point in [('scriptorium',(0,-27,9)),('crossing',(0,-53,9)),('hall',(0,-84,9)),
+                      ('yard',(6,-63,6)),('yard',(-6,-51,3)),('yard',(6,-39,0))]:
+        assert list(faults(c,tri[np.array([t!=tag for t in tags])[spans]],[point]))
+    x,z = site(c)
+    # Bin by stair station once; keep all triangles crossing the ray plane.
+    low,high = tri[:,:,2].min(1),tri[:,:,2].max(1)
+    stations = {}
+    ribs = {}
+    count = 0
+    for index,(tag,b) in enumerate(zip(tags,blocks)):
+        if tag in ('rise','descent'):
+            p = b.mesh.bounds.mean(0)
+            y = b.mesh.bounds[1,1]-c.b+1.62
+            point = (p[0]-x,p[2]-z,y)
+            station = round(p[2],4)
+            if station not in stations:
+                near = (low<=station+.001)&(high>=station-.001)
+                stations[station] = tri[near],spans[near]
+            strip,owners = stations[station]
+            if not list(faults(c,strip,[point])):
+                assert list(faults(c,strip[owners!=index],[point]))
+                p[1] = b.mesh.bounds[1,1]+1
+                obstacle = p+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+                assert list(faults(c,np.vstack((strip,[obstacle])),[point]))
+                count += 1
+        if isinstance(tag,tuple):
+            ribs.setdefault(tag,[]).append(b.mesh.vertices)
+    assert count==475 and len(ribs)==42
+    for chain in ribs.values():
+        def intact(parts):
+            return all(np.linalg.norm(a[-1]-b[-2])<1e-5 for a,b in zip(parts,parts[1:]))
+        assert len(chain)>=20 and intact(chain)
+        for k in range(1,len(chain)-1):
+            assert not intact(chain[:k]+chain[k+1:])
+    print(count,'tread removals and obstructions')

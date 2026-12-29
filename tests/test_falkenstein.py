@@ -120,3 +120,25 @@ def test_lazarett():
         bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
                    b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
         assert lane in lazarett.faults(b for b in boxes if b is not bed)
+
+
+def test_hirsch():
+    from core.architecture import hirsch
+    parts = build_document(BuildRequest(product=SWABIA, seed=41, detail='concept')).placements
+    fabric = [p for p in parts if 'hunt' in p.parameters or
+              p.parameters.get('keystone') and str(p.parameters['opening_id']).startswith('hirsch.')]
+    assert len(fabric) == 334 and hirsch.intact(fabric)
+    for lost in fabric:
+        assert not hirsch.intact(p for p in fabric if p is not lost)
+    boxes = [Bounds.of(p) for p in parts if p.position[0]>297]
+    from core.architecture.members import oversized
+    assert not oversized([p for p in parts if p.position[0]>302], {"crag"})
+    assert sum(b.low[0]>=302 for b in boxes)>10000
+    errors = list(hirsch.faults(boxes))
+    assert not errors, [(e,[b for b in boxes if b.intersects(e)][:2]) for e in errors[:4]]
+    for lane in list(hirsch.routes())[::4]:
+        assert lane in hirsch.faults(boxes+[lane])
+    for lane in list(hirsch.routes())[::10]:
+        bed = next(b for b in boxes if abs(b.high[1]-lane.low[1])<1e-5 and
+                   b.overlap(lane,0)>.05 and b.overlap(lane,2)>.05)
+        assert lane in hirsch.faults(b for b in boxes if b is not bed)

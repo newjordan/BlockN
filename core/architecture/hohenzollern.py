@@ -844,6 +844,8 @@ def compose(c):
         harness_hall(c, X, Y, N, pitched_roof)
         from .lazarett import infirmary
         infirmary(c, X, Y, N, pitched_roof)
+        from .hirsch import lodge
+        lodge(c, X, Y, N, pitched_roof)
         from .brueckenkapelle import chapel
         chapel(c, X, Y, N, pitched_roof)
         from .royal_library import library

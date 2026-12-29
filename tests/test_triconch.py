@@ -481,3 +481,84 @@ def test_halyke_damage():
                       (('bed',2),18,-38,4.4),('return',28.5,-48,14.4),('apron',28.5,-8,.4)]:
         keep = np.array([b.parameters.get('salt')!=tag for b in blocks])
         assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
+
+
+def test_hydraulis_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.hydraulis import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,hydraulis=True)))
+    doc = c.compose()
+    assert sum('organ' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    critical = [p for p in doc.placements if isinstance(p.parameters.get('organ'),tuple)
+                or p.parameters.get('sinai')=='cap'
+                or p.parameters.get('keystone')]
+    assert intact(critical)
+    crowns = [p for p in critical if p.parameters.get('sinai')=='cap' or
+              p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith(('hydraulis.','sinai.'))]
+    assert len(crowns)==344
+    for lost in crowns:
+        assert not intact(p for p in critical if p is not lost)
+    for tag in {p.parameters.get('organ') for p in critical}-{None}:
+        if tag[0] not in ('floor','bench'):
+            assert not intact(p for p in critical if p.parameters.get('organ')!=tag)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag,x,v,y in [('stage',0,-7,.4),('gate',0,-51,6.4),(('deck',3),0,-50.5,13.4),
+                      (('watch',1,30),18.5,-34.2,6.6),(('step',1,4),0,-31.8,3.4),
+                      (('floor',2),0,-38,4.4),('approach',18.5,-16,.4)]:
+        keep = np.array([b.parameters.get('organ')!=tag for b in blocks])
+        assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
+
+
+def test_naustathmos_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.naustathmos import faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,naustathmos=True)))
+    doc = c.compose()
+    assert sum('yard' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    for x,v,y in list(route())[::60]:
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+1,z+v])
+        assert list(blocked(np.concatenate([tri,obstruction.triangles]),[(x,z+v,y)]))
+    critical = [p for p in doc.placements if isinstance(p.parameters.get('yard'),tuple)
+                or p.parameters.get('sinai')=='cap'
+                or p.parameters.get('keystone')]
+    assert intact(critical)
+    crowns = [p for p in critical if p.parameters.get('sinai')=='cap' or
+              p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith(('naustathmos.','sinai.'))]
+    assert len(crowns)==319
+    for lost in crowns:
+        assert not intact(p for p in critical if p is not lost)
+    for tag in {p.parameters.get('yard') for p in critical}-{None}:
+        assert not intact(p for p in critical if p.parameters.get('yard')!=tag)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    for tag,x,v,y in [('mole',0,-12,4.4),('deck',0,-55,12.4),(('sole',0),1.6,-35,.4),
+                      (('watch',1,30),28,-48.2,10.6),(('down',16,4),17.6,-15.8,3.6),
+                      (('rise',5),0,-4.2,1.6),('bank',28,-16,4.4)]:
+        keep = np.array([b.parameters.get('yard')!=tag for b in blocks])
+        assert list(blocked(tri[keep[labels]],[(x,z+v,y)])),tag
