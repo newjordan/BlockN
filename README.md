@@ -12,7 +12,7 @@ It carries the full generator: every period architect shown below, the settlemen
 
 ![Global monuments assembling member by member in P1 green phosphor wireframe: Florence Duomo, Himeji Shirasagi-jō, Great Ziggurat of Ur, Gwoździec Wooden Synagogue, and Hagia Sophia](public/monuments_phosphor_preview.gif)
 
-BlockN's continuous global architecture expansion ships **`1931` architecture modules**, **`1037` indexed timber monument streams**, and **`200` watertight world landmark monuments** across six continents — spanning Neo-Sumerian ziggurats, Classic Maya pyramids, Inka polygonal bastions, Great Zimbabwe granite enclosures, Solanki subterranean stepwells, Byzantine pendentive domes, Renaissance double-shell cupolas, Japanese `kigumi` castles, Song reciprocal bridges, northern Russian log cathedrals, and precast ferrocement shells. Every build renders headlessly in BlockN's official **P1 green phosphor hidden-line wireframe** (`core.architecture.phosphor`).
+BlockN's continuous global architecture expansion ships **`1932` architecture modules**, **`1038` indexed timber monument streams**, and **`200` watertight world landmark monuments** across six continents — spanning Neo-Sumerian ziggurats, Classic Maya pyramids, Inka polygonal bastions, Great Zimbabwe granite enclosures, Solanki subterranean stepwells, Byzantine pendentive domes, Renaissance double-shell cupolas, Japanese `kigumi` castles, Song reciprocal bridges, northern Russian log cathedrals, and precast ferrocement shells. Every build renders headlessly in BlockN's official **P1 green phosphor hidden-line wireframe** (`core.architecture.phosphor`).
 
 [![Sixteen global monuments rendered in P1 green phosphor wireframe](public/monuments_phosphor_sheet.png)](docs/MONUMENTS.md)
 
@@ -22,7 +22,7 @@ from core.architecture.timber_monuments import builder as timber_builder
 from core.architecture.neon_cathedral_monuments import builder as cathedral_builder
 
 duomo = cathedral_builder("duomo_firenze")()   # 200 world landmarks across 5 registries
-hall = timber_builder("qiniandian")()          # 1037 timber streams available
+hall = timber_builder("qiniandian")()          # 1038 timber streams available
 render_phosphor_plate(duomo, "FLORENCE DUOMO", "1436 · double-shell cupola", "duomo.png")
 ```
 <!-- MONUMENTS:END -->

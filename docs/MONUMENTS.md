@@ -2,10 +2,10 @@
 
 Multi-track architectural expansion of BlockN spanning global stone, brick, rammed-earth, rock-cut, concrete, and timber carpentry traditions across six continents. Every plate, contact sheet, and animation below is rendered directly from real compiled BlockN 3D geometry using BlockN's official headless P1 green phosphor hidden-line renderer (`core.architecture.phosphor`: `#000000` canvas, `#00ff41` bright feature edges, `#0d4f21` interior tessellation edges, `#002409` XZ floor grid).
 
-- **Architecture modules in `core/architecture/`:** `1931`
-- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `1037`
+- **Architecture modules in `core/architecture/`:** `1932`
+- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `1038`
 - **Indexed world landmark registries (`200` watertight monuments across 5 standalone registries):** `neon_cathedral_monuments` (37), `neon_citadel_monuments` (37), `neon_jp_monuments` (44), `neon_stone_monuments` (40), `neon_timber_monuments` (42)
-- **Synced source revisions:** stone `f5a28f9` · timber `2c1e8bb`
+- **Synced source revisions:** stone `f5a28f9` · timber `54a1662`
 - **Namespace resolution:** Timber modules colliding with stone slugs are published cleanly under prefixed names (`funduq` -> `timber_funduq`, `tersane` -> `timber_tersane`).
 
 
