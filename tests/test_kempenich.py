@@ -445,3 +445,36 @@ def test_schoeffen_damage():
     for tag in [('descent',i,1) for i in (1,20,39)] + [('tier',8+18*k,7) for k in range(4)]:
         index = next(i for i,b in enumerate(blocks) if b.parameters.get('inquest')==tag)
         assert next(blocked(tri[ids!=index],points),None),tag
+
+
+def test_herdburg_damage():
+    from dataclasses import replace
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.herdburg import route, mark, intact
+    from core.architecture.stone_routes import blocked
+    from core.architecture import schoeffen
+
+    doc = build_document(BuildRequest(product=EIFEL,seed=41))
+    assert schoeffen.intact(doc.placements)
+    site = [p for p in doc.placements if p.position[0]>644 and p.position[2]>134]
+    assert sum(p.position[0]>665 for p in site)>10000
+    fabric = [p for p in site if mark(p)]
+    assert intact(fabric)
+    for lost in fabric:
+        assert not intact(p for p in fabric if p is not lost)
+    band = [p for p in site if (b:=Bounds.of(p)).low[1]<35 and b.high[1]>23]
+    blocks = compile_document(replace(doc,placements=band)).scene.blocks
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    points = list(route())
+    assert not list(blocked(tri,points))
+    ids = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri.min(1),tri.max(1)
+    for x,z,y in points:
+        near = (lo[:,0]<=x+.01)&(hi[:,0]>=x-.01)&(lo[:,2]<=z+.01)&(hi[:,2]>=z-.01)
+        plug = box(extents=[.2,.2,.2]).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate((tri[near],plug.triangles)),[(x,z,y)]))
+        if 652<x<672 and z>140:
+            index = next(i for i in np.unique(ids[near]) if blocks[i].parameters.get('service'))
+            assert list(blocked(tri[near & (ids!=index)],[(x,z,y)]))

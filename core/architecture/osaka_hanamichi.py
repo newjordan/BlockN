@@ -63,6 +63,11 @@ def members():
     yield 'dais',block(-22,22,0,4.43,-25,-23)
     for x,z in SITES:
         yield from place(corners(False),x,z)
+    yield from stands()
+    yield from moving()
+
+
+def stands():
     for s in (-1,1):
         yield from place(gallery(-32,32),s*33,-55,1)
         for i in range(14):
@@ -79,4 +84,3 @@ def members():
                     b = z+.4*k
                     yield 'board',block(x-.625,x+.625,h+.19,h+.3,b,b+.4)
                     yield ('jade' if (i+j)%3 else 'red'),block(x-.35,x+.35,h+.3,h+.42,b+.02,b+.38)
-    yield from moving()

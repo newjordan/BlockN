@@ -27,10 +27,13 @@ def refectory(c, x, z):
     spring = c.b+5
     c.arch('cloister_portal',x,c.b,z-.3,2.6,4.2,.6,.24)
     c.portal_infill(x,z-.3,2.6,4.2,3.6,spring,depth=.6)
-    if c.kitchen or c.lavatorium or c.charnel or c.vinea or c.hortus or c.granarium or c.maree or c.aumone or c.librairie or c.paradis or c.asile or c.melisse:
+    if c.kitchen or c.lavatorium or c.charnel or c.vinea or c.hortus or c.granarium or c.maree or c.aumone or c.librairie or c.paradis or c.asile or c.melisse or c.ecluse:
         c.arch('cloister_portal',x,c.b,z-18.9,2.6,4,.6,.24)
         c.portal_infill(x,z-18.9,2.6,4,2,spring,depth=.6)
-        if c.melisse:
+        if c.ecluse:
+            from .ecluse import ecluse
+            ecluse(c)
+        elif c.melisse:
             from .melisse import melisse
             melisse(c)
         elif c.asile:
@@ -99,7 +102,7 @@ def refectory(c, x, z):
                 stone(part,u,base,v+sign*d*.36,w*.8,.7,.22)
         stone(part,u,base+.7,v,w,.12,d)
 
-    if c.kitchen or c.lavatorium or c.charnel or c.vinea or c.hortus or c.granarium or c.maree or c.aumone or c.librairie or c.paradis or c.asile or c.melisse:
+    if c.kitchen or c.lavatorium or c.charnel or c.vinea or c.hortus or c.granarium or c.maree or c.aumone or c.librairie or c.paradis or c.asile or c.melisse or c.ecluse:
         for sign in (-1,1):
             table(sign*2,0,17.25,1.7,.8,'high_table')
     else:

@@ -46,6 +46,9 @@ def hearing(c, X, Y, N, roof):
         wall(C+j*15.5,Z,1,30,16,22.8,[( -2.5,1.35,16,20,.5,'gaol')] if j<0 else [],'z')
         for k in SIDES:
             wall(C+11*j,Z+15.5*k,10,1,23.2,24.4,role='dress')
+            if j == k == 1:  # Serving bridge replaces the south-east parapet return.
+                wall(C+15.5,Z+12.5,1,5,23.2,24.4,axis="z",role="dress")
+                continue
             wall(C+15.5*j,Z+10.5*k,1,9,23.2,24.4,axis='z',role='dress')
     # Ten cells share eleven bearing fins and a barred inner circumference.
     for i in range(-30,31,6):

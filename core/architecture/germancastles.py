@@ -283,6 +283,9 @@ def rule_checks(document, _form):
         from . import reitfels
         from . import gusswerk
         from . import zugturm
+        from . import greifenring
+        yield ("greifenring", greifenring.intact(document.placements), "Flight court complete.",
+               "Lost stair flag, shelf, roof tile or arch key.", [])
         yield ("zugturm", zugturm.intact(document.placements), "Cliff batteries complete.",
                "Lost road key, magazine, gun or lift component.", [])
         yield ("gusswerk", gusswerk.intact(document.placements), "Foundry complete.",
@@ -397,6 +400,9 @@ def rule_checks(document, _form):
         from . import lanzen
         from . import kasse
         from . import schoeffen
+        from . import herdburg
+        yield ("herdburg", herdburg.intact(document.placements), "Banquet service complete.",
+               "Lost kitchen key, flue, spit, hoist, table or stair.", [])
         yield ("schoeffen", schoeffen.intact(document.placements), "Family courts complete.",
                "Missing gaol ironwork, court furniture, bearing fin, tier, tread or key.", [])
         yield ("kasse", kasse.intact(document.placements), "Audit gallery complete.",

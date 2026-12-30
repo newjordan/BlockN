@@ -981,3 +981,49 @@ def test_limen_damage():
         ids = np.flatnonzero(nearby(x,v))
         keep = [n for n in ids if blocks[labels[n]].parameters.get('naval')!=key]
         assert list(blocked(tri[keep],[(x,z+v,y+DATUM)])),key
+
+
+def test_chrysion_damage():
+    import numpy as np
+    from trimesh.creation import box
+    from core.architecture.compiler import compile_document
+    from core.architecture.chrysion import DATUM, faults, intact, route
+    from core.architecture.meteora import west
+    from core.architecture.stone_routes import blocked
+    c = Church(BuildRequest(product='byzantine-church',variant='five-dome',detail='concept',
+                            width=26,height=35,depth=40,bays=16,
+                            parameters=dict(triconch=True,chrysion=True)))
+    doc = c.compose()
+    assert sum('exchange' in p.parameters for p in doc.placements)>10000
+    assert intact(doc.placements)
+    z = west(c)-2
+    blocks = [b for b in compile_document(doc).scene.blocks if b.mesh.bounds[0,2]<z]
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(tri,z))
+    assert not errors,errors[:3]
+    from core.architecture.chrysion import steps, signature
+    groups = {}
+    for p in doc.placements:
+        groups.setdefault(signature(p),[]).append(p)
+    critical = [g[0] for g in groups.values()]
+    assert intact(critical)
+    cuts = [k for k in groups if isinstance(k,str) and k.startswith('chrysion.')]
+    assert len(cuts)==42
+    for i in range(72):
+        cuts.extend([('belt',i),('sail',i,i%12),('gore',i,i%18)])
+    for j in range(4):
+        for n in range(3):
+            for i in range(24):
+                cuts.append(('vat',j,n,i,i%3))
+    for key in cuts:
+        lost, = groups[key]
+        assert not intact(p for p in critical if p is not lost)
+    labels = np.repeat(np.arange(len(blocks)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri.min(1),tri.max(1)
+    for key,(x,v,y) in steps():
+        ids = np.flatnonzero((lo[:,0]<=x+.01)&(hi[:,0]>=x-.01)&(lo[:,2]<=z+v+.01)&(hi[:,2]>=z+v-.01))
+        keep = [n for n in ids if blocks[labels[n]].parameters.get('exchange')!=key]
+        sample = [(x,z+v,y+DATUM)]
+        assert list(blocked(tri[keep],sample)),key
+        obstruction = box(extents=[.2,.3,.2]).apply_translation([x,y+DATUM+1,z+v])
+        assert list(blocked(np.concatenate([tri[ids],obstruction.triangles]),sample))

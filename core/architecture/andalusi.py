@@ -58,7 +58,7 @@ FORMS = {form.name: form for form in (
          "Andalusi hypostyle mosque: two tiers of arches over a forest of columns, a court, a square minaret",
          (26, 40, 38), ("cordoba", "maqsura", "almanzor"),
          frozenset({"column_shaft", "arcade_arch", "beam", "minaret_wall", "mihrab"}),
-         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka", "rukham", "rasad", "xativa", "maydan", "zayt", "kitab", "attar", "mizan", "qalam", "fidda", "saah"),
+         {"bays": 11, "levels": 5}, parameters=("funduq", "watercourt", "noria", "dyeworks", "mirage", "azud", "harir", "aljibe", "waraq", "sikka", "rukham", "rasad", "xativa", "maydan", "zayt", "kitab", "attar", "mizan", "qalam", "fidda", "saah", "thalj"),
          rules={"bays": [7, 19], "bays_step": 2, "bays_meaning": "odd number of naves across the prayer hall",
                 "levels": [4, 10], "levels_meaning": "bays each nave runs from the court to the qibla wall",
                 "width": [12, 64], "height": [26, 62], "depth": [20, 72],
@@ -185,6 +185,10 @@ class Mosque(Coursed):
         if palace and self.request.parameters.get("dyeworks"):
             raise ValueError("Mirage and Indigo occupy the same aqueduct outlet")
         lift = self.request.parameters.get("qalam") or self.request.parameters.get("mizan") or self.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or self.request.parameters.get("noria") or self.request.parameters.get("dyeworks")
+        if self.request.parameters.get("thalj"):
+            if lift or self.request.parameters.get("saah") or self.request.parameters.get("fidda"):
+                raise ValueError("Thalj requires a dedicated outlet")
+            lift = True
         if self.request.parameters.get("saah"):
             if lift or self.request.parameters.get("fidda"):
                 raise ValueError("Saah needs the undivided east outlet")
@@ -199,7 +203,10 @@ class Mosque(Coursed):
             if lift:
                 from .albolafia import build_noria
                 build_noria(self)
-                if self.request.parameters.get("saah"):
+                if self.request.parameters.get("thalj"):
+                    from .thalj import compose
+                    compose(self)
+                elif self.request.parameters.get("saah"):
                     from .saah import compose
                     compose(self)
                 elif self.request.parameters.get("fidda"):
@@ -673,12 +680,16 @@ def rule_checks(document, form):
     palace = document.request.parameters.get("mirage")
     oil = document.request.parameters.get("zayt")
     arena = document.request.parameters.get("maydan")
-    lift = document.request.parameters.get("saah") or document.request.parameters.get("fidda") or document.request.parameters.get("qalam") or document.request.parameters.get("mizan") or document.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
+    lift = document.request.parameters.get("thalj") or document.request.parameters.get("saah") or document.request.parameters.get("fidda") or document.request.parameters.get("qalam") or document.request.parameters.get("mizan") or document.request.parameters.get("attar") or oil or arena or sky or mill or mint or paper or tank or silk or azud or palace or document.request.parameters.get("noria") or dye
     if lift:
         from .albolafia import RISE, intact, faults
         m = Mosque(document.request)
         m.plan()
         m.y_f += RISE
+        if document.request.parameters.get("thalj"):
+            from . import thalj
+            ok = thalj.intact(placements) and not any(thalj.faults(m, [(_lo(p), _hi(p)) for p in placements]))
+            yield ("thalj", ok, "Ice court connected.", "Broken ice well, spillway or cooling vault.", [])
         if document.request.parameters.get("saah"):
             from . import saah
             ok = saah.intact(placements) and not any(saah.faults(m, [(_lo(p), _hi(p)) for p in placements]))

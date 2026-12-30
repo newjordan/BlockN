@@ -958,7 +958,12 @@ def audit_build(document: BuildDocument, scene: Any, physical: Optional[Physical
     checks.extend(historic_checks(document))
     if style_for(document.request.product) is None:     # historic architects run it with their own MASSIVE roles
         from .members import member_checks
-        checks.extend(member_checks(document, None))
+        if product_name == 'sacsayhuaman-bastion':
+            from . import sacsayhuaman_bastion
+            checks.extend(member_checks(document, sacsayhuaman_bastion))
+            checks.extend(sacsayhuaman_bastion.monolith_checks(document))
+        else:
+            checks.extend(member_checks(document, None))
     if product_name in ("arcade", "facade"):
         from .baychecks import bay_checks
         checks.extend(bay_checks(document))
