@@ -4,24 +4,26 @@ This repository is the public build of BlockN and follows the development of SOT
 It carries the full generator: every period architect shown below, the settlement planner, block mode for Minecraft, substances and physics, weathering, every export format, the desktop workbench and the `blockn` CLI.
 
 <!-- MONUMENTS:START -->
-## Monumental Stone & Timber Collection
+## Global Monuments & P1 Phosphor CAD
 
-<a href="https://newjordan.github.io/BlockN/public/blockn-monuments-release-update.mp4"><img src="public/blockn-monuments-release-update-cover.png" alt="BlockN Monuments Release Update film: Château de Chambord, Florence Duomo, Himeji Shirasagi-jō, and Jinju Nam Spiral" width="840"></a>
+<a href="https://newjordan.github.io/BlockN/public/blockn-monuments-release-update.mp4"><img src="public/blockn-monuments-release-update-cover.png" alt="BlockN Global Monuments release film in P1 green phosphor wireframe: Himeji Shirasagi-jō, Florence Duomo, Great Ziggurat of Ur, and world architecture" width="840"></a>
 
-[Watch the 45-second Monuments Release Update film (1080p MP4, 6.7 MB, with sound)](https://newjordan.github.io/BlockN/public/blockn-monuments-release-update.mp4) · [Full collection index, usage, and showcase plates](docs/MONUMENTS.md) · [v0.2.0 Release Notes](https://github.com/newjordan/BlockN/releases/tag/v0.2.0)
+[Watch the 45-second release film (1080p MP4, live 3D P1 phosphor wireframe, with sound)](https://newjordan.github.io/BlockN/public/blockn-monuments-release-update.mp4) · [Full P1 phosphor index & 16 technical plates](docs/MONUMENTS.md) · [v0.2.0 Release Notes](https://github.com/newjordan/BlockN/releases/tag/v0.2.0)
 
-BlockN's continuous stone and timber architecture expansion now ships **`1870` architecture modules**, **`995` indexed timber monument streams**, and **`200` watertight world landmark monuments** across five dedicated monumental registries (European & Crusader citadels, Gothic & Renaissance cathedrals, Japanese `kigumi` masterworks, world stone wonders, and global heavy carpentry).
+![Global monuments assembling member by member in P1 green phosphor wireframe: Florence Duomo, Himeji Shirasagi-jō, Great Ziggurat of Ur, Gwoździec Wooden Synagogue, and Hagia Sophia](public/monuments_phosphor_preview.gif)
 
-[![Gothic Cathedral Lucerna Crossing Lantern](docs/monuments/lucerna-crossing-lantern.jpg)](docs/MONUMENTS.md)
-[![Château de Chambord Double-Helix Keep](docs/monuments/neon-chambord-helix.jpg)](docs/MONUMENTS.md)
-[![Florence Duomo Double-Shell Cupola](docs/monuments/neon-florence-duomo.jpg)](docs/MONUMENTS.md)
-[![Beijing Qiniandian Triple-Eave Prayer Hall](docs/monuments/qiniandian-prayer-hall.jpg)](docs/MONUMENTS.md)
+BlockN's continuous global architecture expansion ships **`1931` architecture modules**, **`1037` indexed timber monument streams**, and **`200` watertight world landmark monuments** across six continents — spanning Neo-Sumerian ziggurats, Classic Maya pyramids, Inka polygonal bastions, Great Zimbabwe granite enclosures, Solanki subterranean stepwells, Byzantine pendentive domes, Renaissance double-shell cupolas, Japanese `kigumi` castles, Song reciprocal bridges, northern Russian log cathedrals, and precast ferrocement shells. Every build renders headlessly in BlockN's official **P1 green phosphor hidden-line wireframe** (`core.architecture.phosphor`).
+
+[![Sixteen global monuments rendered in P1 green phosphor wireframe](public/monuments_phosphor_sheet.png)](docs/MONUMENTS.md)
 
 ```python
-from core.architecture.timber_monuments import STREAMS, builder
-from core.architecture.neon_stone_monuments import builder as world_stone_builder
-members = builder("punakha")()                # 995 timber streams available
-sophia = world_stone_builder("hagia_sophia")() # 200 world landmarks across 5 registries
+from core.architecture.phosphor import render_phosphor_plate
+from core.architecture.timber_monuments import builder as timber_builder
+from core.architecture.neon_cathedral_monuments import builder as cathedral_builder
+
+duomo = cathedral_builder("duomo_firenze")()   # 200 world landmarks across 5 registries
+hall = timber_builder("qiniandian")()          # 1037 timber streams available
+render_phosphor_plate(duomo, "FLORENCE DUOMO", "1436 · double-shell cupola", "duomo.png")
 ```
 <!-- MONUMENTS:END -->
 

@@ -599,3 +599,49 @@ def test_tauben_post_roads_and_dispatch_vault_damage():
         assert not closed({k:v for k,v in crowns.items() if k!=key})
     perches = {p.parameters['perch'] for p in ps if 'perch' in p.parameters}
     assert len(perches)==30 and len({k[:2] for k in perches})==5
+
+
+def test_reitburg_mounted_route_and_radial_arch_damage():
+    from core.architecture.reitburg import build_document, lanes, faults
+    ps = build_document().placements
+    boxes = list(map(Bounds.of,ps))
+    assert len(ps)>10000 and not list(faults(boxes))
+    assert len(list(lanes()))==121
+    for i,lane in enumerate(lanes()):
+        local = [b for b in boxes if lane.overlap(b,0)>1e-5 and lane.overlap(b,2)>1e-5]
+        assert list(faults(local+[lane],[lane]))==[lane]
+        if i<48:
+            assert list(faults([b for b in local if b.high[1]<lane.low[1]-.01],[lane]))==[lane]
+
+    joints = {}
+    for p,b in zip(ps,boxes):
+        meta = p.parameters
+        if 'shoe' in meta:
+            i,j = meta['shoe']
+            assert b.high == pytest.approx((i-73,(i+1)/6,j-2))
+            joints['shoe',i,j] = b
+        if 'order' in meta:
+            joints['order',*meta['order']] = b
+        if 'passage' in meta and meta.get('keystone'):
+            joints['barrel',meta['passage']] = b
+    required = {('order',i,j) for i in range(24) for j in range(15)}
+    required.update(('shoe',i,j) for i in range(48) for j in range(6))
+    required.update(('barrel',i) for i in range(-66,-26) if i not in (-51,-50,-35,-34))
+
+    def intact(parts):
+        if parts.keys()!=required:
+            return False
+        for i in range(24):
+            for j in range(14):
+                a,b = parts['order',i,j],parts['order',i,j+1]
+                if any(max(a.low[k],b.low[k])>min(a.high[k],b.high[k])+1e-5 for k in range(3)):
+                    return False
+        return True
+
+    assert intact(joints)
+    for key in required:
+        saved = joints.pop(key)
+        assert not intact(joints)
+        joints[key] = saved
+    for i in range(24):
+        assert not intact(joints | {('order',i,7):lane})

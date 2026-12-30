@@ -1,34 +1,42 @@
-# Monumental Stone & Timber Collection
+# Global Monuments — P1 Green Phosphor Wireframe Index
 
-Continuous multi-track architectural expansion of BlockN combining monumental stone masonry (castles, citadels, Gothic & Renaissance cathedrals, Byzantine/Ottoman/Andalusi vaulted complexes, and world stone landmarks) with monumental timber & Japanese/world carpentry (multi-storey keeps, `garan` temple precincts, `kigumi` joinery assemblies, and global wood cathedrals, palaces, bridges, and theatres).
+Multi-track architectural expansion of BlockN spanning global stone, brick, rammed-earth, rock-cut, concrete, and timber carpentry traditions across six continents. Every plate, contact sheet, and animation below is rendered directly from real compiled BlockN 3D geometry using BlockN's official headless P1 green phosphor hidden-line renderer (`core.architecture.phosphor`: `#000000` canvas, `#00ff41` bright feature edges, `#0d4f21` interior tessellation edges, `#002409` XZ floor grid).
 
-- **Total architecture modules in `core/architecture/`:** `1870`
-- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `995`
-- **Indexed Neon monumental collections (`200` watertight monuments across 5 standalone registries):** `neon_cathedral_monuments` (37), `neon_citadel_monuments` (37), `neon_jp_monuments` (44), `neon_stone_monuments` (40), `neon_timber_monuments` (42)
-- **Synced source revisions:** stone `2e9730c` · timber `317d127`
+- **Architecture modules in `core/architecture/`:** `1931`
+- **Indexed timber monument streams (`core.architecture.timber_monuments.STREAMS`):** `1037`
+- **Indexed world landmark registries (`200` watertight monuments across 5 standalone registries):** `neon_cathedral_monuments` (37), `neon_citadel_monuments` (37), `neon_jp_monuments` (44), `neon_stone_monuments` (40), `neon_timber_monuments` (42)
+- **Synced source revisions:** stone `f5a28f9` · timber `2c1e8bb`
 - **Namespace resolution:** Timber modules colliding with stone slugs are published cleanly under prefixed names (`funduq` -> `timber_funduq`, `tersane` -> `timber_tersane`).
 
 
-## Quickstart
+![Sixteen global monuments rendered in P1 green phosphor wireframe](../public/monuments_phosphor_sheet.png)
+
+## Quickstart & Headless P1 Phosphor Rendering
 
 ```python
-from core.architecture.timber_monuments import STREAMS, builder
+from core.architecture.phosphor import render_phosphor_plate, render_phosphor_view
+from core.architecture.timber_monuments import STREAMS, builder as timber_builder
 from core.architecture.neon_citadel_monuments import builder as citadel_builder
 from core.architecture.neon_cathedral_monuments import builder as cathedral_builder
 from core.architecture.neon_jp_monuments import builder as jp_builder
 from core.architecture.neon_stone_monuments import builder as world_stone_builder
 from core.architecture.neon_timber_monuments import builder as world_timber_builder
+from core.architecture.ur_ziggurat import build as build_ur_ziggurat
 
-members = builder("qiniandian")()                 # (role, trimesh.Trimesh) pairs
-chambord = citadel_builder("chambord")()          # double-helix Renaissance keep
-duomo = cathedral_builder("duomo_firenze")()      # Brunelleschi double-shell dome
-himeji = jp_builder("himeji_shirasagi")()         # 30k-member linked Japanese keep
-sophia = world_stone_builder("hagia_sophia")()    # 40-window pendentive basilica
-kizhi = world_timber_builder("kizhi_pogost")()    # 22-dome Russian log cathedral
+duomo = cathedral_builder("duomo_firenze")()       # Brunelleschi double-shell cupola
+himeji = jp_builder("himeji_shirasagi")()          # 30,153-member linked Japanese keep
+ur = build_ur_ziggurat()                           # 29,232-brick Neo-Sumerian ziggurat
+qiniandian = timber_builder("qiniandian")()        # triple-eave circular dougong rotunda
+
+# Render an official 4-panel hidden-line P1 green phosphor technical plate (no GUI required)
+render_phosphor_plate(duomo, "FLORENCE DUOMO", "1436 · Brunelleschi cupola", "duomo.png")
 ```
 
 ```sh
-# Build any registered historic stone or timber architect via the BlockN CLI
+# Regenerate all 16 phosphor technical plates, 4x4 contact sheet, and animated wireframe GIF
+python scripts/render_monuments_phosphor_assets.py --all --workers 8
+
+# Build registered historic architects via the BlockN CLI
 python -m blockn make norman-shell-keep --seed 13 --bundle builds/shell-keep
 python -m blockn make chinese-palace-hall --seed 5 --bundle builds/palace
 python -m blockn make stave-church --seed 7 --bundle builds/stave
@@ -36,61 +44,69 @@ python -m blockn make stave-church --seed 7 --bundle builds/stave
 
 Recent timber monument streams: `oji_kitsune`, `akashi_tsuki`, `paro_tsechu`, `sado_maki`, `chichibu_yoru`, `sagardotegi`, `tottori_ame`, `roros_vinter`, `uji_hatsu`, `bucovina`, `kurama_hi`, `gauja_song`, `tokushima_fly`, `podhale_zima`, `echizen_su`, `ripolles`, `awa_sukumo`, `emmental`, `dazaifu_ume`, `szekely`, `suo_noh`, `pagaruyung`, `negoro`, `stave`.
 
-## Selected Showcase Plates
+## P1 Green Phosphor Technical Plates (Isometric · Elevation · Axial Section · Detail)
 
-### Gothic Cathedral Lucerna Crossing Lantern
+### Château de Chambord — Double-Helix Renaissance Keep
 
-![Gothic Cathedral Lucerna Crossing Lantern](../docs/monuments/lucerna-crossing-lantern.jpg)
+![Château de Chambord — Double-Helix Renaissance Keep](../docs/monuments/chambord-helix.png)
 
-### Kemer Ottoman Aqueduct Bridge & Domed Customs Court
+### Florence Duomo — Brunelleschi Double-Shell Cupola
 
-![Kemer Ottoman Aqueduct Bridge & Domed Customs Court](../docs/monuments/kemer-aqueduct-bridge.jpg)
+![Florence Duomo — Brunelleschi Double-Shell Cupola](../docs/monuments/florence-duomo.png)
 
-### Andalusi Mirage Muqarnas Aqueduct Palace
+### Himeji Shirasagi-jō — Linked Renritsu-Shiki Timber Keep
 
-![Andalusi Mirage Muqarnas Aqueduct Palace](../docs/monuments/mirage-andalusi-palace.jpg)
+![Himeji Shirasagi-jō — Linked Renritsu-Shiki Timber Keep](../docs/monuments/himeji-shirasagi.png)
 
-### Neuschwanstein Lohengrin Cliff Theatre
+### Hagia Sophia — 40-Window Pendentive Basilica
 
-![Neuschwanstein Lohengrin Cliff Theatre](../docs/monuments/lohengrin-cliff-theatre.jpg)
+![Hagia Sophia — 40-Window Pendentive Basilica](../docs/monuments/hagia-sophia.png)
 
-### Beijing Qiniandian Triple-Eave Prayer Hall
+### Roman Pantheon — Coffered Concrete Oculus Rotunda
 
-![Beijing Qiniandian Triple-Eave Prayer Hall](../docs/monuments/qiniandian-prayer-hall.jpg)
+![Roman Pantheon — Coffered Concrete Oculus Rotunda](../docs/monuments/roman-pantheon.png)
 
-### Bhutanese Punakha Eight-Tier Cantilever Bridge Fortress
+### Kizhi Pogost — 22-Dome Northern Russian Log Cathedral
 
-![Bhutanese Punakha Eight-Tier Cantilever Bridge Fortress](../docs/monuments/punakha-bridge-fortress.jpg)
+![Kizhi Pogost — 22-Dome Northern Russian Log Cathedral](../docs/monuments/kizhi-pogost.png)
 
-### Aki Tidal Noh Theatre with Suspended Acoustic Jars
+### Angkor Wat — Khmer Quincunx Temple-Mountain
 
-![Aki Tidal Noh Theatre with Suspended Acoustic Jars](../docs/monuments/akinoh-tidal-theatre.jpg)
+![Angkor Wat — Khmer Quincunx Temple-Mountain](../docs/monuments/angkor-quincunx.png)
 
-### Ryogoku Octagonal Sumo Amphitheatre
+### Beijing Qiniandian — Triple-Eave Circular Dougong Rotunda
 
-![Ryogoku Octagonal Sumo Amphitheatre](../docs/monuments/ryogoku-sumo-arena.jpg)
+![Beijing Qiniandian — Triple-Eave Circular Dougong Rotunda](../docs/monuments/qiniandian-prayer-hall.png)
 
-### Château de Chambord Double-Helix Keep
+### Great Ziggurat of Ur — Neo-Sumerian Stepped Brick Sanctuary
 
-![Château de Chambord Double-Helix Keep](../docs/monuments/neon-chambord-helix.jpg)
+![Great Ziggurat of Ur — Neo-Sumerian Stepped Brick Sanctuary](../docs/monuments/ur-ziggurat.png)
 
-### Florence Duomo Double-Shell Cupola
+### Great Zimbabwe — Dry-Laid Curved Granite Enclosure & Conical Tower
 
-![Florence Duomo Double-Shell Cupola](../docs/monuments/neon-florence-duomo.jpg)
+![Great Zimbabwe — Dry-Laid Curved Granite Enclosure & Conical Tower](../docs/monuments/great-zimbabwe.png)
 
-### Himeji Shirasagi-jō Linked Keep Complex
+### Rani ki Vav — Seven-Storey Subterranean Carved Stepwell (Patan)
 
-![Himeji Shirasagi-jō Linked Keep Complex](../docs/monuments/neon-himeji-shirasagi.jpg)
+![Rani ki Vav — Seven-Storey Subterranean Carved Stepwell (Patan)](../docs/monuments/rani-ki-vav.png)
 
-### Hagia Sophia Great Pendentive Basilica
+### Palenque Temple of the Inscriptions — Classic Maya Stepped Pyramid
 
-![Hagia Sophia Great Pendentive Basilica](../docs/monuments/neon-hagia-sophia.jpg)
+![Palenque Temple of the Inscriptions — Classic Maya Stepped Pyramid](../docs/monuments/palenque-inscripciones.png)
 
-### Roman Pantheon Coffered Oculus Rotunda
+### Inka Saqsaywaman — Cyclopean Polygonal Sawtooth Bastion
 
-![Roman Pantheon Coffered Oculus Rotunda](../docs/monuments/neon-roman-pantheon.jpg)
+![Inka Saqsaywaman — Cyclopean Polygonal Sawtooth Bastion](../docs/monuments/sacsayhuaman-bastion.png)
 
-### Kizhi Pogost 22-Dome Transfiguration Cathedral
+### Gwoździec Wooden Synagogue — Suspended Octagonal Timber Cupola
 
-![Kizhi Pogost 22-Dome Transfiguration Cathedral](../docs/monuments/neon-kizhi-pogost.jpg)
+![Gwoździec Wooden Synagogue — Suspended Octagonal Timber Cupola](../docs/monuments/gwozdziec-synagogue.png)
+
+### Kaifeng Hongqiao — Song Reciprocal Woven-Beam Rainbow Bridge
+
+![Kaifeng Hongqiao — Song Reciprocal Woven-Beam Rainbow Bridge](../docs/monuments/kaifeng-hongqiao.png)
+
+### Palazzetto dello Sport — Nervi Precast Ferrocement Ribbed Shell
+
+![Palazzetto dello Sport — Nervi Precast Ferrocement Ribbed Shell](../docs/monuments/rome-palazzetto.png)
 

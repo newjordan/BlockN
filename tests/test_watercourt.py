@@ -736,3 +736,48 @@ def test_saah():
         x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
         blocked.append(((x-.05,f,z-.05),(x+.05,f+.05,z+.05)))
     assert len(list(faults(m,blocked))) == len(list(lanes()))
+
+
+def test_thalj():
+    from core.architecture.thalj import RISE, X, faults, intact, origin, lanes
+    request = BuildRequest(product='andalusi-mosque', variant='maqsura', detail='concept',
+                           parameters={'thalj': True})
+    result = build(request)
+    m = Mosque(request)
+    m.plan()
+    m.y_f += RISE
+    doc = result.document
+    doc.metadata.clear()
+    members = doc.placements
+    boxes = [(_lo(p),_hi(p)) for p in members]
+    assert not list(faults(m,boxes)), list(faults(m,boxes))[:5]
+    assert result.quality.status == 'pass' and len(members)>10000, [str(c)[:400] for c in result.quality.checks if c.status == 'fail']
+    load = [p for p in members if 'thalj' in p.parameters or
+            (p.parameters.get('keystone') and str(p.parameters.get('opening_id')).startswith('thalj.'))]
+    assert intact(load)
+    keys = [p for p in load if p.parameters.get('keystone')]
+    assert len(keys)==31
+    from dataclasses import replace
+    samples = [next(p for p in load if p.parameters.get('part')==tag)
+               for tag in ('course','cell','eye','liner','straw','skin','snow','hood','vent')]
+    for key in samples:
+        x,y,z = key.position
+        moved = replace(key, position=(x+.25,y,z))
+        assert not intact([moved if p is key else p for p in load])
+    for key in keys+samples:
+        assert not intact([p for p in load if p is not key])
+    for tag in ('entry','quay','bridge','inlet_tile','frost','tail','tread'):
+        i = next(i for i,p in enumerate(members) if p.parameters.get('part')==tag and
+                 any(a<X+r-.001 and b>X+l+.001 and c<origin(m)+end-.001 and d>origin(m)+start+.001 and
+                     abs(_hi(p)[1]-m.y_f-y)<1e-5 for (a,_,c),(b,_,d) in [boxes[i]]
+                     for l,r,y,start,end,h in lanes()))
+        p = members.pop(i)
+        code, ok, *_ = next(rule_checks(doc, FORMS[request.product]))
+        assert code=='thalj' and not ok, tag
+        members.insert(i,p)
+    # Exercise every clearance envelope in a single sweep.
+    blocked = boxes.copy()
+    for l,r,y,start,end,h in lanes():
+        x,z,f = X+(l+r)/2,origin(m)+(start+end)/2,m.y_f+y+h/2
+        blocked.append(((x-.05,f,z-.05),(x+.05,f+.05,z+.05)))
+    assert len(list(faults(m,blocked))) == len(list(lanes()))

@@ -860,6 +860,8 @@ def compose(c):
         foundry(c, X, Y, N, pitched_roof)
         from .zugturm import batteries
         batteries(c, X, Y, N, pitched_roof)
+        from .greifenring import falconry
+        falconry(c, X, Y, N, pitched_roof)
         from .brueckenkapelle import chapel
         chapel(c, X, Y, N, pitched_roof)
         from .royal_library import library

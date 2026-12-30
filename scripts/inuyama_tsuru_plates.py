@@ -16,9 +16,9 @@ def export_rig(path,fixed,groups):
     tracks = []
     def local():
         yield from fixed()
-        for pos,yaw,a,parts in groups(t):
+        for pos,yaw,a,parts,*scale in groups(t):
             stock = list(parts)
-            tracks.append((pos,yaw,a,len(stock)))
+            tracks.append((pos,yaw,a,scale,len(stock)))
             yield from stock
     export(path,local,emission={'lantern':[1,.26,.01]})
 
@@ -28,7 +28,7 @@ def export_rig(path,fixed,groups):
         roots = doc['scenes'][0]['nodes']
         moved = {ids[i] for i in range(first,len(ids))}
         roots[:] = [i for i in roots if i not in moved]
-        for pos,yaw,a,n in tracks:
+        for pos,yaw,a,scale,n in tracks:
             node = dict(children=[ids[i] for i in range(first,first+n)],translation=pos[0].tolist())
             first += n
             def drive(key,data,kind='VEC3'):
@@ -37,6 +37,8 @@ def export_rig(path,fixed,groups):
                 anim['samplers'].append(dict(input=clock,output=accessor(data,kind),interpolation='LINEAR'))
             if np.any(pos!=pos[0]):
                 drive('translation',pos)
+            if scale:
+                drive("scale",scale[0])
             if a is not None:
                 c,s = np.cos(yaw/2),np.sin(yaw/2)
                 u,v = np.cos(a/2),np.sin(a/2)

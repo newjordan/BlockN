@@ -55,7 +55,7 @@ FORMS = {form.name: form for form in (
          frozenset({"naos_wall", "great_arch", "pendentive", "drum", "dome", "apse_wall",
                     "narthex_wall", "arcade_arch", "window_arch", "roof"}),
          {"bays": 12},
-         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos", "gnapheion", "prokonnesos", "hyalos", "porphyra", "loutra", "pyrsos", "metaxa", "pege", "limen"),
+         parameters=("triconch", "baptistery", "harbour", "tribune", "granary", "neorion", "castellum", "lavra", "pharos", "thermae", "horrea", "sinai", "naumachia", "halyke", "hydraulis", "naustathmos", "gnapheion", "prokonnesos", "hyalos", "porphyra", "loutra", "pyrsos", "metaxa", "pege", "limen", "chrysion"),
          rules={"bays": [4, 20], "bays_step": 2, "bays_meaning": "even number of arched lights in the drum",
                 "width": [12, 30], "height": [13, 52], "depth": [16, 56],     # below 12 m the side apses and dome do not fit
                 "height/width": [1.1, 1.7], "depth/width": [1.3, 1.8],
@@ -280,6 +280,14 @@ class Church(Coursed):
         if naval:
             from .limen import limen
             limen(self)
+        guild = self.request.parameters.get('chrysion', False)
+        if not isinstance(guild, bool) or (guild and (not self.triconch or any(
+                (baptism, port, loge, cliff, baths, grain, mount, arena, salt, music, docks, wool,
+                 marble, glass, purple, steam, torch, silk, spring, naval)))):
+            raise ValueError('chrysion requires a free triconch forecourt')
+        if guild:
+            from .chrysion import chrysion
+            chrysion(self)
         self.bands(0)
         self.shift(0, 0, -(self.z0 - self.narthex - self.outer + self.z1 + self.rb) / 2)
         return self.document({
@@ -993,6 +1001,9 @@ def choir_clear(c, boxes):
     if c.request.parameters.get("limen"):
         from .limen import DATUM
         lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
+    if c.request.parameters.get("chrysion"):
+        from .chrysion import DATUM
+        lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
     if c.request.parameters.get("pege"):
         from .pege import DATUM
         lo, hi = lo-[0,DATUM,0], hi-[0,DATUM,0]
@@ -1075,6 +1086,11 @@ def rule_checks(document, form):
             from .limen import intact
             yield ('limen', intact(placements), 'Naval assembly complete.',
                    'Broken lantern, theatre, header stair or arcade.', [])
+
+        if document.request.parameters.get('chrysion'):
+            from .chrysion import intact
+            yield ('chrysion', intact(placements), 'Dyers’ market complete.',
+                   'Broken guild dome, dye bank, stair or rinse arcade.', [])
 
         if document.request.parameters.get('pege'):
             from .pege import intact

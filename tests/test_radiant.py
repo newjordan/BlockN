@@ -1079,3 +1079,40 @@ def test_soufflet_wind_houses_and_processional_loft_damage():
                 assert list(blocked(tri[tri[:,:,1].max(1)<h-.01],point))
                 wall = box(extents=(.2,.4,.2)).apply_translation([x,h+1,z])
                 assert list(blocked(np.concatenate([tri,wall.triangles]),point))
+
+
+def test_epure_quarry_railway_and_gallery_damage():
+    from core.architecture.epure import extend, steps, DECK, Z
+    from core.architecture.stone_routes import blocked
+    from trimesh.creation import box
+    c = Cathedral(BuildRequest(product='gothic-cathedral', detail='concept', parameters={'epure':True}))
+    assert c.high_walk and c.openwork
+    extend(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    chains, paving = {}, {}
+    for b in blocks:
+        p = b.parameters
+        for key in ('track','bogie','foil','galilee_key'):
+            if key in p:
+                *group,i = p[key]
+                chains.setdefault((key,*group),{})[i] = b.mesh
+        if 'epure' in p:
+            paving.setdefault(p['epure'],[]).append(b.mesh.triangles)
+    for key,n,length in [('track',3,50),('bogie',4,16),('foil',7,48),('galilee_key',96,21)]:
+        groups = [g for k,g in chains.items() if k[0]==key]
+        assert len(groups)==n
+        for group in groups:
+            chain = [group[i] for i in range(length)]
+            assert bonded(chain)
+            for i in range(1,length-1):
+                assert not bonded([chain[i-1],chain[i+1]])
+    samples = [(('stair',i),-u,Z+2,y) for i,u,y in steps()]
+    samples += [(('gallery',s,i),-23.11-.22*i,Z+s*6.8,DECK+(i+1)*7.55/40)
+                for s in (-1,1) for i in range(40)]
+    for tag,x,z,y in samples:
+        tri = np.concatenate(paving[tag])
+        point = [(x,z,y)]
+        assert not list(blocked(tri,point))
+        assert list(blocked(tri[tri[:,:,1].max(1)<y-.01],point))
+        wall = box(extents=(.2,.4,.2)).apply_translation([x,y+1,z])
+        assert list(blocked(np.concatenate([tri,wall.triangles]),point))

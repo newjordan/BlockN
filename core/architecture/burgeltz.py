@@ -1102,6 +1102,8 @@ def compose(c):
     accounts(c, X, Y, N, pitched_roof)
     from .schoeffen import hearing
     hearing(c, X, Y, N, pitched_roof)
+    from .herdburg import feast
+    feast(c, X, Y, N, pitched_roof)
 
     # 10. REFLECT NORTH-POSITIVE PLAN INTO GLTF (-Z = NORTH, +X = EAST)
     # =========================================================================

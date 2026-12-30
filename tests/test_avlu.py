@@ -665,3 +665,28 @@ def test_darphane_drive_and_stair_damage():
     for x,z,y,w in route():
         p = np.array([x,y+5.58,Z+z])
         assert next(faults(np.vstack((boxes,[[p-.04,p+.04]]))))
+
+
+def test_deve_caravan_and_water_damage():
+    import numpy as np
+    from core.architecture.deve import critical, faults, intact, route, Z
+    m = Mosque(BuildRequest(product='ottoman-mosque', variant='imperial', detail='concept',
+                            width=42, height=60, depth=72, bays=20, parameters={'deve':True}))
+    ps = m.compose().placements
+    boxes = np.array([(_lo(p),_hi(p)) for p in ps])
+    assert not (errors := list(faults(boxes))), errors[:8]
+    assert avlu_clear(m,boxes) and sum(p.position[0]>21 for p in ps)>10000
+    parts = [p for p in ps if critical(p)]
+    assert len(parts)==764 and intact(parts)
+    for p in parts:
+        assert not intact([q for q in parts if q is not p])
+        if 'water' in p.parameters:
+            x,y,z = p.position
+            p.position = x,y+.2,z
+            assert not intact(parts)
+            p.position = x,y,z
+    for x,z,w in route():
+        p = np.array([x,5.7,Z+z])
+        assert next(faults(np.vstack((boxes,[[p-.04,p+.04]])), [(x,z,w)]))
+    for bed in ((38,5),(81,28),(81,9),(81,46)):
+        assert next(faults(boxes[[p.parameters.get('bed')!=bed for p in ps]]))

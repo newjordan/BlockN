@@ -1449,3 +1449,66 @@ def test_papier_damage():
         assert removed and list(faults(c,strip[~np.isin(owners[mask],removed)],[(u,v,y)]))
         obstacle = [x+u,c.b+y+1,z+v]+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
         assert list(faults(c,np.vstack((strip,[obstacle])),[(u,v,y)]))
+
+
+def test_ecluse_damage():
+    from core.architecture.ecluse import ecluse, site, routes, faults
+    c = Cathedral(BuildRequest(product='gothic-cathedral',detail='concept',variant='rayonnant',
+                               parameters={'ecluse':True}))
+    assert c.refectory and c.cloister
+    ecluse(c)
+    blocks = compile_document(BuildDocument(ARCHITECT,c.request,c.placements)).scene.blocks
+    tags = [b.parameters.get('ecluse') for b in blocks]
+    assert len(tags)>10000 and tags.count('corn')==288
+    x,z = site(c)
+    parts = {tag:b.mesh.bounds-[x,c.b,z] for tag,b in zip(tags,blocks) if isinstance(tag,tuple)}
+
+    def contacts():
+        for s in (-1,1):
+            yield ('rope',s),('jib',s)
+            yield ('rope',s),('runner',s)
+            for i in range(8):
+                yield ('runner',s),('tray',i)
+        for k in range(4):
+            for j in range(8):
+                for s in (-1,1):
+                    yield ('keel',k,j),('wale',k,j,s)
+            for j in range(16):
+                for i in range(7):
+                    yield ('water',k,j,i),('water',k,j,i+1)
+                    if k<3:
+                        yield ('leaf',k,j,i),('leaf',k,j,i+1)
+                if k<3:
+                    yield ('water',k,j,0),('leaf',k,j,5)
+                    yield ('water',k+1,j,7),('leaf',k,j,1)
+    links = {}
+    for a,b in contacts():
+        links.setdefault(a,[]).append(b)
+        links.setdefault(b,[]).append(a)
+
+    def broken(key):
+        for neighbor in links[key]:
+            if neighbor not in parts or (np.maximum(parts[key][0],parts[neighbor][0]) >
+                                         np.minimum(parts[key][1],parts[neighbor][1])+1e-5).any():
+                return True
+        return False
+
+    assert len(links)==1006 and not any(map(broken,links))
+    for key,neighbors in links.items():
+        saved = parts.pop(key)
+        assert broken(neighbors[0])
+        parts[key] = saved
+    tri = np.concatenate([b.mesh.triangles for b in blocks])
+    errors = list(faults(c,tri))
+    assert not errors, errors[:6]
+    owners = np.repeat(np.arange(len(tags)),[len(b.mesh.faces) for b in blocks])
+    lo,hi = tri[:,:,2].min(1),tri[:,:,2].max(1)
+    for u,v,y in routes():
+        if not any(16*k-4 < -u < 16*k+4 for k in (1,2,3)):
+            continue
+        mask = (lo<=z+v)&(hi>=z+v)
+        strip = tri[mask]
+        removed = [i for i in np.unique(owners[mask]) if tags[i]=='step']
+        assert removed and list(faults(c,strip[~np.isin(owners[mask],removed)],[(u,v,y)]))
+        obstacle = [x+u,c.b+y+1,z+v]+np.array([[-.1,0,-.1],[.1,0,-.1],[0,0,.1]])
+        assert list(faults(c,np.vstack((strip,[obstacle])),[(u,v,y)]))
